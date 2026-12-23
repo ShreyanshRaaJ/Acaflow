@@ -44,10 +44,10 @@ export function EditorialButton({
   return (
     <motion.button
       whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.985 }}
+      whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 460, damping: 28 }}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E85D2A]/60 disabled:pointer-events-none disabled:opacity-45",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E85D2A]/60 disabled:pointer-events-none disabled:opacity-45",
         variantClasses[variant],
         sizeClasses[size],
         className

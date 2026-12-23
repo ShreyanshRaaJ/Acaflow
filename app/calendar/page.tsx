@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAcaFlow } from "@/lib/demo-store";
+import { getSelectableAcademicYears } from "@/lib/academic-year";
 import type { AcademicEvent, EventType, StressWeight } from "@/types/acaflow";
 import {
   EditorialButton,
@@ -78,6 +79,8 @@ function CalendarPageContent() {
   const searchParams = useSearchParams();
   const {
     state,
+    stressSnapshot,
+    setActiveYear,
     addEvent,
     updateEvent,
     deleteEvent,
@@ -86,6 +89,10 @@ function CalendarPageContent() {
   } = useAcaFlow();
 
   const year = state.activeYear;
+  const yearOptions = useMemo(() => {
+    const base = getSelectableAcademicYears();
+    return base.includes(year) ? base : [...base, year].sort((a, b) => a - b);
+  }, [year]);
 
   const [view, setView] = useState<"month" | "agenda" | "heatmap">("month");
   const [monthIndex, setMonthIndex] = useState<number>(2); // March default
@@ -261,6 +268,38 @@ function CalendarPageContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider",
+              stressSnapshot.mode === "maintenance"
+                ? "border-[#E85D2A]/40 bg-[#E85D2A]/10 text-[#E85D2A]"
+                : "border-[#2F6F5E]/40 bg-[#2F6F5E]/10 text-[#2F6F5E] dark:text-[#5AB89F]"
+            )}
+          >
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                stressSnapshot.mode === "maintenance"
+                  ? "bg-[#E85D2A]"
+                  : "bg-[#2F6F5E]"
+              )}
+            />
+            {stressSnapshot.mode === "maintenance" ? "Maintenance" : "Normal"}
+          </span>
+
+          <select
+            value={year}
+            onChange={(e) => setActiveYear(Number(e.target.value))}
+            aria-label="Select academic year"
+            className="h-8 rounded-lg border border-hairline bg-surface px-2.5 font-mono text-xs text-foreground"
+          >
+            {yearOptions.map((yr) => (
+              <option key={yr} value={yr}>
+                {yr}
+              </option>
+            ))}
+          </select>
+
           <EditorialButton
             variant="primary"
             size="sm"

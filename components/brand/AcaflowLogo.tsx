@@ -5,36 +5,25 @@ import { cn } from "@/lib/utils";
 
 interface AcaflowLogoProps {
   /**
-   * - `showcase`: Prominent square animated brand showcase (Landing hero, loading screen)
-   * - `compact`: Tightly cropped icon mark + "AcaFlow" wordmark (Navbar, Footer, Auth, Dashboard)
-   * - `mark`: Icon mark only (no adjacent text)
+   * - `showcase`: Prominent square animated lockup (loading screen)
+   * - `compact`: Tightly cropped animated emblem + "AcaFlow" wordmark (Navbar, Footer, Auth)
+   * - `mark`: Tightly cropped animated emblem only (Dashboard header, badges)
    */
   variant?: "showcase" | "compact" | "mark";
-  /**
-   * Controls sizing of compact/mark/showcase containers
-   */
   size?: "sm" | "md" | "lg" | "xl";
-  /**
-   * Use `logo-animated.gif` (default true) or crisp static cropped icon (`favicon.png`)
-   */
   animated?: boolean;
-  /**
-   * Optional subtitle shown beside wordmark in compact mode
-   */
   showTagline?: boolean;
   className?: string;
 }
 
 /**
- * Reusable AcaFlow Brand Logo component.
+ * Reusable AcaFlow Brand Logo component for the burnt-orange (#E85D2A) &
+ * emerald (#2F6F5E / #5AB89F) animated GIF (`640x360`, dark `#070A0B` backdrop).
  *
- * Framing notes:
- * - `public/logo-animated.gif` is 640x360 (16:9) on pure black (#010101) with wide black
- *   side margins and a corner star at bottom-right (x > 85%).
- * - Rendering inside a tight `aspect-square overflow-hidden` frame with `object-cover object-center`
- *   cleanly clips the outer black side padding AND the bottom-right corner mark.
- * - On dark surfaces, `dark:mix-blend-screen` melts the pure black background seamlessly into the UI.
- * - On light surfaces, a sleek obsidian `#010101` rounded badge frames the glowing animated mark.
+ * - Clips outer landscape padding & bottom-right corner mark using `overflow-hidden`
+ *   + centered `object-cover` + calibrated scale.
+ * - Uses `dark:brightness-[0.94] dark:contrast-[1.18] dark:mix-blend-screen` so the
+ *   dark background drops to pure black and blends invisibly on dark surfaces.
  * - Uses standard `<img>` so Next.js never freezes the GIF animation.
  */
 export function AcaflowLogo({
@@ -56,7 +45,7 @@ export function AcaflowLogo({
     return (
       <div
         className={cn(
-          "relative aspect-square shrink-0 overflow-hidden rounded-xl bg-[#010101] p-1 dark:bg-transparent dark:p-0",
+          "relative aspect-square shrink-0 overflow-hidden rounded-2xl bg-[#070A0B] dark:bg-transparent",
           showcaseSizes[size],
           className
         )}
@@ -65,7 +54,7 @@ export function AcaflowLogo({
         <img
           src="/logo-animated.gif"
           alt="AcaFlow — Academic Flow & Reminders"
-          className="h-full w-full scale-[1.06] object-cover object-center dark:mix-blend-screen"
+          className="h-full w-full scale-[1.36] object-cover object-center dark:brightness-[0.94] dark:contrast-[1.18] dark:mix-blend-screen"
         />
       </div>
     );
@@ -81,7 +70,7 @@ export function AcaflowLogo({
   const iconMark = (
     <span
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-zinc-900/15 bg-[#010101] dark:border-white/10 dark:bg-transparent",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-900/15 bg-[#070A0B] dark:border-white/10 dark:bg-transparent",
         iconSizes[size]
       )}
     >
@@ -90,7 +79,7 @@ export function AcaflowLogo({
         <img
           src="/logo-animated.gif"
           alt="AcaFlow emblem"
-          className="h-full w-full origin-top scale-[1.58] object-cover object-[50%_18%] dark:mix-blend-screen"
+          className="h-full w-full scale-[2.35] object-cover object-[49%_34%] dark:brightness-[0.94] dark:contrast-[1.2] dark:mix-blend-screen"
         />
       ) : (
         /* eslint-disable-next-line @next/next/no-img-element */
@@ -104,7 +93,9 @@ export function AcaflowLogo({
   );
 
   if (variant === "mark") {
-    return <span className={cn("inline-flex shrink-0", className)}>{iconMark}</span>;
+    return (
+      <span className={cn("inline-flex shrink-0", className)}>{iconMark}</span>
+    );
   }
 
   return (
