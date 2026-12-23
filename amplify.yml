@@ -1,0 +1,25 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        - |
+          rm -f .env.production
+          for var in NEXT_PUBLIC_APP_URL NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY GEMINI_API_KEY NEXT_PUBLIC_TELEGRAM_BOT_USERNAME TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET CRON_SECRET RESEND_API_KEY RESEND_FROM_EMAIL WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID; do
+            eval "val=\${$var:-}"
+            if [ -n "$val" ]; then
+              printf '%s=%s\n' "$var" "$val" >> .env.production
+            fi
+          done
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - .next/cache/**/*
+      - node_modules/**/*

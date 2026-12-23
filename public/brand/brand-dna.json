@@ -1,0 +1,45 @@
+{
+  "brandName": "AcaFlow",
+  "tagline": "Exam-Aware Academic Operating System for Indian Students",
+  "edition": "Pomelli Editorial Edition · Auto-Annual Sync",
+  "palette": {
+    "dark": {
+      "canvas": "#09090B",
+      "elevated": "#111114",
+      "subtle": "#18181C",
+      "foreground": "#F5F4F0",
+      "muted": "#9A9994",
+      "hairline": "rgba(255, 255, 255, 0.10)"
+    },
+    "light": {
+      "canvas": "#F7F6F2",
+      "elevated": "#FFFFFF",
+      "subtle": "#EFECE4",
+      "foreground": "#111113",
+      "muted": "#5C5B57",
+      "hairline": "rgba(24, 24, 27, 0.10)"
+    },
+    "accents": {
+      "primary": "#E85D2A",
+      "primaryName": "Burnished Vermilion",
+      "secondary": "#2F6F5E",
+      "secondaryName": "Calm Sage",
+      "warning": "#C88A2B",
+      "critical": "#D6453A"
+    }
+  },
+  "typography": {
+    "display": "Instrument Serif",
+    "ui": "Plus Jakarta Sans",
+    "mono": "JetBrains Mono"
+  },
+  "assets": {
+    "heroVisual": "/brand/hero-visual.png",
+    "ogBanner": "/brand/og-banner.png",
+    "brandAccent": "/brand/brand-accent.png"
+  },
+  "locale": {
+    "defaultTimezone": "Asia/Kolkata",
+    "institutionPreset": "B.Tech / AKTU & Indian University System"
+  }
+}

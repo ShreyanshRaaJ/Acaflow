@@ -1,0 +1,533 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  ArrowUpRight,
+  Calendar,
+  Check,
+  Clock,
+  Command,
+  Flame,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { useAcaFlow } from "@/lib/demo-store";
+import {
+  EditorialButton,
+  EventTypePill,
+  ExamStressMeter,
+  StressBadge,
+} from "@/components/ui/Primitives";
+import { cn, formatFullDate, formatShortDate } from "@/lib/utils";
+
+export default function DashboardPage() {
+  const {
+    state,
+    stressSnapshot,
+    dailyPlans,
+    seasonInfo,
+    setReferenceDate,
+    recordCheckin,
+    resetDemoWorkspace,
+  } = useAcaFlow();
+
+  const y = state.activeYear;
+
+  const quickSimDates = useMemo(
+    () => [
+      { label: "New Year Launch", date: `${y}-01-14` },
+      { label: "Normal Week", date: `${y}-02-04` },
+      { label: "Mid-Sem Alert", date: `${y}-03-26` },
+      { label: "End-Sem Crunch", date: `${y}-05-08` },
+    ],
+    [y]
+  );
+
+  const [countdownText, setCountdownText] = useState({
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+    label: `Academic Year ${y}`,
+  });
+
+  // Live ticking IST countdown to next major exam milestone
+  useEffect(() => {
+    const compute = () => {
+      const now = new Date();
+      const targetIso = stressSnapshot.nextMajorEvent
+        ? `${stressSnapshot.nextMajorEvent.start_date}T09:00:00+05:30`
+        : `${y}-01-01T00:00:00+05:30`;
+      const target = new Date(targetIso);
+      const diffMs = Math.max(0, target.getTime() - now.getTime());
+      const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diffMs / (1000 * 60 * 60)) % 24);
+      const minutes = Math.floor((diffMs / (1000 * 60)) % 60);
+      const seconds = Math.floor((diffMs / 1000) % 60);
+
+      setCountdownText({
+        days,
+        hours,
+        minutes,
+        seconds,
+        label: stressSnapshot.nextMajorEvent
+          ? stressSnapshot.nextMajorEvent.title
+          : `Academic Year ${y}`,
+      });
+    };
+    compute();
+    const timer = setInterval(compute, 1000);
+    return () => clearInterval(timer);
+  }, [stressSnapshot.nextMajorEvent, y]);
+
+  const totalActiveStreak = useMemo(
+    () => state.resolutions.reduce((acc, r) => acc + r.current_streak, 0),
+    [state.resolutions]
+  );
+
+  const longestStreak = useMemo(
+    () =>
+      state.resolutions.reduce(
+        (max, r) => (r.longest_streak > max ? r.longest_streak : max),
+        0
+      ),
+    [state.resolutions]
+  );
+
+  // Sunday Reset weekly consistency bars
+  const weeklyBars = useMemo(() => {
+    const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const doneCountToday = state.checkinLogs.filter(
+      (c) => c.log_date === state.referenceDate && c.status === "done"
+    ).length;
+    const totalRes = Math.max(1, state.resolutions.length);
+    const todayPct = Math.min(100, Math.round((doneCountToday / totalRes) * 100));
+    const base = [100, 100, 75, 100, 100, 75, Math.max(50, todayPct)];
+    return labels.map((day, i) => ({
+      day,
+      pct: base[i] ?? 80,
+      mode:
+        i >= 4 && stressSnapshot.mode === "maintenance"
+          ? "maintenance"
+          : "normal",
+    }));
+  }, [
+    state.checkinLogs,
+    state.referenceDate,
+    state.resolutions.length,
+    stressSnapshot.mode,
+  ]);
+
+  const weeklyAvg = Math.round(
+    weeklyBars.reduce((acc, b) => acc + b.pct, 0) / weeklyBars.length
+  );
+
+  const upcomingEvents = useMemo(
+    () =>
+      state.events
+        .filter((e) => e.end_date >= state.referenceDate)
+        .slice(0, 5),
+    [state.events, state.referenceDate]
+  );
+
+  return (
+    <div className="mx-auto max-w-[1380px] px-4 py-8 sm:px-6 lg:px-8">
+      {/* Top Editorial Header & Reference Date Switcher */}
+      <div className="flex flex-col justify-between gap-6 border-b border-hairline pb-7 lg:flex-row lg:items-end">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-muted">
+            <span>Command Dashboard</span>
+            <span>·</span>
+            <span>{state.user.institution}</span>
+            <span>·</span>
+            <span>{seasonInfo.badgeLabel}</span>
+          </div>
+          <h1 className="mt-2 font-serif text-4xl text-foreground sm:text-5xl">
+            Good focus, {state.user.full_name.split(" ")[0]}.
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            Inspecting{" "}
+            <span className="font-mono text-foreground">
+              {formatFullDate(state.referenceDate)}
+            </span>{" "}
+            — press{" "}
+            <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[11px]">
+              Ctrl+K
+            </kbd>{" "}
+            for quick-add or year rollover.
+          </p>
+        </div>
+
+        {/* Date Scenario Simulator */}
+        <div className="flex flex-col items-start gap-2 lg:items-end">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+            Preview Academic Date ({y} Simulation)
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {quickSimDates.map((item) => {
+              const active = state.referenceDate === item.date;
+              return (
+                <button
+                  key={item.date}
+                  type="button"
+                  onClick={() => setReferenceDate(item.date)}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "border-[#E85D2A] bg-[#E85D2A] text-white"
+                      : "border-hairline bg-surface text-muted hover:text-foreground"
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+            <input
+              type="date"
+              value={state.referenceDate}
+              onChange={(e) => {
+                if (e.target.value) setReferenceDate(e.target.value);
+              }}
+              aria-label="Custom simulation date"
+              className="rounded-md border border-hairline bg-surface px-2.5 py-1.5 font-mono text-xs text-foreground"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Top Metrics Strip */}
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-12">
+        {/* Live Milestone Countdown (5 cols) */}
+        <div className="rounded-md border border-hairline bg-surface p-5 md:col-span-5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+              LIVE IST MILESTONE COUNTDOWN
+            </span>
+            <Clock className="h-4 w-4 text-[#E85D2A]" />
+          </div>
+          <div className="mt-3 truncate text-sm font-medium text-foreground">
+            {countdownText.label}
+          </div>
+          <div className="mt-4 grid grid-cols-4 gap-2">
+            {[
+              {
+                label: "DAYS",
+                value: String(countdownText.days).padStart(2, "0"),
+              },
+              {
+                label: "HRS",
+                value: String(countdownText.hours).padStart(2, "0"),
+              },
+              {
+                label: "MIN",
+                value: String(countdownText.minutes).padStart(2, "0"),
+              },
+              {
+                label: "SEC",
+                value: String(countdownText.seconds).padStart(2, "0"),
+              },
+            ].map((unit) => (
+              <div
+                key={unit.label}
+                className="rounded border border-hairline bg-background px-2.5 py-2 text-center"
+              >
+                <div className="font-mono text-xl font-semibold tabular-mono text-foreground sm:text-2xl">
+                  {unit.value}
+                </div>
+                <div className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                  {unit.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Dynamic Exam-Stress Meter (4 cols) */}
+        <div className="flex flex-col justify-between rounded-md border border-hairline bg-surface p-5 md:col-span-4">
+          <ExamStressMeter
+            scorePercent={stressSnapshot.stressScorePercent}
+            maxStress={stressSnapshot.maxStress}
+            totalStress={stressSnapshot.totalStress}
+            mode={stressSnapshot.mode}
+          />
+          <div
+            className={cn(
+              "mt-4 rounded-md border p-3 text-xs leading-relaxed",
+              stressSnapshot.mode === "maintenance"
+                ? "border-[#E85D2A]/40 bg-[#E85D2A]/10 text-foreground"
+                : "border-[#2F6F5E]/40 bg-[#2F6F5E]/10 text-foreground"
+            )}
+          >
+            <div className="flex items-start gap-2">
+              {stressSnapshot.mode === "maintenance" ? (
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E85D2A]" />
+              ) : (
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2F6F5E] dark:text-[#5AB89F]" />
+              )}
+              <span>{stressSnapshot.reason}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Streak Flame Tracker (3 cols) */}
+        <div className="flex flex-col justify-between rounded-md border border-hairline bg-surface p-5 md:col-span-3">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+              STREAK ENGINE
+            </span>
+            <motion.div
+              animate={{ scale: [1, 1.14, 1], rotate: [0, -4, 4, 0] }}
+              transition={{ repeat: Infinity, duration: 2.6, ease: "easeInOut" }}
+            >
+              <Flame className="h-5 w-5 text-[#E85D2A]" />
+            </motion.div>
+          </div>
+          <div className="mt-3">
+            <div className="font-mono text-4xl font-semibold tabular-mono text-foreground">
+              {totalActiveStreak}
+              <span className="ml-1.5 text-sm font-normal text-muted">
+                total days
+              </span>
+            </div>
+            <div className="mt-1 font-mono text-xs text-muted">
+              Best single habit:{" "}
+              <span className="text-[#2F6F5E] dark:text-[#5AB89F]">
+                {longestStreak}d unbroken
+              </span>
+            </div>
+          </div>
+          <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3 font-mono text-[11px]">
+            <span className="text-muted">Exam Shield</span>
+            <span
+              className={
+                stressSnapshot.mode === "maintenance"
+                  ? "text-[#E85D2A]"
+                  : "text-[#2F6F5E] dark:text-[#5AB89F]"
+              }
+            >
+              {stressSnapshot.mode === "maintenance" ? "ACTIVE" : "STANDBY"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Split */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Daily Resolution Plans (7 cols) */}
+        <div className="rounded-md border border-hairline bg-surface lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-4">
+            <div>
+              <h2 className="font-serif text-2xl text-foreground">
+                Today&apos;s Adaptive Targets
+              </h2>
+              <p className="text-xs text-muted">
+                {seasonInfo.panelHeading} · Calibrated for{" "}
+                {formatShortDate(state.referenceDate)}, {y}.
+              </p>
+            </div>
+            <span
+              className={cn(
+                "rounded-sm border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider",
+                stressSnapshot.mode === "maintenance"
+                  ? "border-[#E85D2A]/40 bg-[#E85D2A]/10 text-[#E85D2A]"
+                  : "border-[#2F6F5E]/40 bg-[#2F6F5E]/10 text-[#2F6F5E] dark:text-[#5AB89F]"
+              )}
+            >
+              {stressSnapshot.mode === "maintenance"
+                ? "Maintenance Targets"
+                : "Normal Targets"}
+            </span>
+          </div>
+
+          <div className="divide-y divide-hairline">
+            {dailyPlans.map((plan) => {
+              const todayLog = state.checkinLogs.find(
+                (c) =>
+                  c.resolution_id === plan.resolution.id &&
+                  c.log_date === state.referenceDate
+              );
+              const isDone = todayLog?.status === "done";
+              const isShifted = todayLog?.status === "shifted";
+
+              return (
+                <div
+                  key={plan.resolution.id}
+                  className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground">
+                        {plan.resolution.title}
+                      </span>
+                      <span className="rounded-sm border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                        {plan.resolution.category}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono text-xs text-muted">
+                      <span className="inline-flex items-center gap-1 text-[#E85D2A]">
+                        <Flame className="h-3.5 w-3.5" />
+                        {plan.resolution.current_streak}d streak
+                      </span>
+                      <span>
+                        Target:{" "}
+                        <strong className="text-foreground">
+                          {plan.targetMins} min
+                        </strong>
+                        {plan.appliedMode === "maintenance" && (
+                          <span className="ml-1 text-[#2F6F5E] dark:text-[#5AB89F]">
+                            (normal {plan.resolution.normal_target_mins}m)
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <EditorialButton
+                      size="sm"
+                      variant={isDone ? "sage" : "primary"}
+                      onClick={() => recordCheckin(plan.resolution.id, "done")}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {isDone ? "Completed" : `Done (${plan.targetMins}m)`}
+                    </EditorialButton>
+                    <EditorialButton
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        recordCheckin(plan.resolution.id, "shifted")
+                      }
+                    >
+                      {isShifted ? "Shifted" : "Shift"}
+                    </EditorialButton>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface-subtle/40 px-5 py-3 text-xs">
+            <Link
+              href="/workflow"
+              className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-[#E85D2A]"
+            >
+              Manage Resolutions &amp; Kanban Board
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={resetDemoWorkspace}
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-muted hover:text-foreground"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset Demo Data
+            </button>
+          </div>
+        </div>
+
+        {/* Right Column: Sunday Reset + Upcoming Milestones (5 cols) */}
+        <div className="space-y-6 lg:col-span-5">
+          {/* Sunday Reset Weekly Consistency Card */}
+          <div className="rounded-md border border-hairline bg-surface p-5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-[#2F6F5E] dark:text-[#5AB89F]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  SUNDAY RESET · WEEKLY CONSISTENCY
+                </div>
+                <h2 className="mt-1 font-serif text-2xl text-foreground">
+                  {weeklyAvg}% Weekly Rhythm
+                </h2>
+              </div>
+              <Link
+                href="/reminders"
+                className="rounded-md border border-hairline px-2.5 py-1 font-mono text-[10px] text-muted hover:text-foreground"
+              >
+                Digest Studio
+              </Link>
+            </div>
+
+            <div className="mt-5 grid grid-cols-7 gap-2">
+              {weeklyBars.map((bar) => (
+                <div key={bar.day} className="flex flex-col items-center gap-2">
+                  <div className="flex h-24 w-full items-end rounded-sm border border-hairline bg-background p-1">
+                    <div
+                      style={{ height: `${bar.pct}%` }}
+                      className={cn(
+                        "w-full rounded-[2px] transition-all",
+                        bar.mode === "maintenance"
+                          ? "bg-[#E85D2A]"
+                          : "bg-[#2F6F5E]"
+                      )}
+                    />
+                  </div>
+                  <span className="font-mono text-[10px] text-muted">
+                    {bar.day}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-4 text-xs leading-relaxed text-muted">
+              Vermilion bars indicate days where Maintenance Mode protected your
+              streak ahead of exam pressure.
+            </p>
+          </div>
+
+          {/* Upcoming Milestones */}
+          <div className="rounded-md border border-hairline bg-surface">
+            <div className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-[#E85D2A]" />
+                <span className="font-mono text-xs uppercase tracking-wider text-foreground">
+                  Upcoming {y} Milestones
+                </span>
+              </div>
+              <Link
+                href="/calendar"
+                className="font-mono text-[11px] text-muted hover:text-foreground"
+              >
+                Full Calendar →
+              </Link>
+            </div>
+            <div className="divide-y divide-hairline">
+              {upcomingEvents.map((evt) => (
+                <div
+                  key={evt.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-medium text-foreground">
+                      {evt.title}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <EventTypePill eventType={evt.event_type} />
+                      <span className="font-mono text-[11px] text-muted">
+                        {formatShortDate(evt.start_date)}
+                        {evt.end_date !== evt.start_date
+                          ? ` – ${formatShortDate(evt.end_date)}`
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <StressBadge weight={evt.stress_weight} compact />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between rounded-md border border-hairline bg-surface-subtle/50 px-4 py-3 text-xs text-muted">
+            <span className="flex items-center gap-2">
+              <Command className="h-3.5 w-3.5 text-foreground" />
+              Press <strong className="text-foreground">Cmd / Ctrl + K</strong>{" "}
+              anywhere to add events or switch years.
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
