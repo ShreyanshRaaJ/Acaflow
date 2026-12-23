@@ -20,6 +20,7 @@ import { getSelectableAcademicYears } from "@/lib/academic-year";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 import { AccountAuthMenu } from "@/components/auth/AccountAuthMenu";
+import { AcaflowLogo } from "@/components/brand/AcaflowLogo";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -64,13 +65,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2.5">
             <Link
               href="/"
-              className="flex shrink-0 items-center gap-2.5 text-foreground transition-opacity hover:opacity-85"
+              className="flex shrink-0 items-center text-foreground transition-opacity hover:opacity-90"
             >
-              <span className="relative flex h-6 w-6 items-center justify-center rounded-[4px] border border-hairline bg-surface font-mono text-[11px] font-semibold">
-                A
-                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E85D2A]" />
-              </span>
-              <span className="font-serif text-xl tracking-tight">AcaFlow</span>
+              <AcaflowLogo variant="compact" size="md" animated />
             </Link>
 
             {/* Dynamic Auto-Rollover Academic Year Selector */}
@@ -235,7 +232,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-hairline bg-surface/60">
         <div className="mx-auto flex max-w-[1380px] flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-muted sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-serif text-base text-foreground">AcaFlow</span>
+            <Link href="/" className="inline-flex items-center">
+              <AcaflowLogo variant="compact" size="sm" animated={false} />
+            </Link>
             <span className="font-mono text-[11px]">
               · Evergreen Exam-Aware Platform for Indian College Students
             </span>

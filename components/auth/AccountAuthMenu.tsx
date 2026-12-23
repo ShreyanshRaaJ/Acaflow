@@ -9,6 +9,7 @@ import {
 } from "@/lib/supabase";
 import { getAppUrl } from "@/lib/app-url";
 import { EditorialButton, EditorialModal } from "@/components/ui/Primitives";
+import { AcaflowLogo } from "@/components/brand/AcaflowLogo";
 
 export function AccountAuthMenu() {
   const { state, updateUserProfile } = useAcaFlow();
@@ -167,6 +168,14 @@ export function AccountAuthMenu() {
         maxWidth="max-w-md"
       >
         <div className="space-y-5">
+          {/* Framed Brand Identity Strip */}
+          <div className="flex items-center justify-between rounded-md border border-hairline bg-surface-subtle/50 px-3.5 py-2.5">
+            <AcaflowLogo variant="compact" size="sm" animated showTagline />
+            <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+              IST Cloud Sync
+            </span>
+          </div>
+
           {/* Supabase Google OAuth Block */}
           <div className="rounded-md border border-hairline bg-background p-4">
             <div className="flex items-center justify-between gap-2">

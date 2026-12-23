@@ -28,6 +28,7 @@ import {
   StressBadge,
 } from "@/components/ui/Primitives";
 import { PomelliEditorialVisual } from "@/components/brand/PomelliEditorialVisual";
+import { AcaflowLogo } from "@/components/brand/AcaflowLogo";
 import { cn, formatShortDate } from "@/lib/utils";
 import { BRAND_DNA } from "@/brand-dna.config";
 
@@ -69,14 +70,18 @@ export function LandingExperience({
             {/* Left Editorial Column (7 cols) */}
             <div className="flex flex-col justify-between lg:col-span-7">
               <div>
-                <div className="mb-6 flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-2 rounded-sm border border-hairline bg-surface px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-muted">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#E85D2A]" />
-                    {BRAND_DNA.edition}
-                  </span>
-                  <span className="font-mono text-[11px] text-muted">
-                    IST · B.Tech / University / Competitive Exams
-                  </span>
+                {/* Animated Acaflow Brand Showcase + Edition Metadata */}
+                <div className="mb-7 flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+                  <AcaflowLogo variant="showcase" size="sm" />
+                  <div className="flex flex-col gap-2">
+                    <span className="inline-flex w-fit items-center gap-2 rounded-sm border border-hairline bg-surface px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-muted">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#E85D2A]" />
+                      {BRAND_DNA.edition}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted">
+                      IST · B.Tech / University / Competitive Exams
+                    </span>
+                  </div>
                 </div>
 
                 <h1 className="font-serif text-5xl leading-[1.02] tracking-tight text-foreground sm:text-6xl lg:text-[4.5rem]">

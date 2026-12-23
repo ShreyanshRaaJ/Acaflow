@@ -22,6 +22,7 @@ import {
   ExamStressMeter,
   StressBadge,
 } from "@/components/ui/Primitives";
+import { AcaflowLogo } from "@/components/brand/AcaflowLogo";
 import { cn, formatFullDate, formatShortDate } from "@/lib/utils";
 
 export default function DashboardPage() {
@@ -139,12 +140,15 @@ export default function DashboardPage() {
       {/* Top Editorial Header & Reference Date Switcher */}
       <div className="flex flex-col justify-between gap-6 border-b border-hairline pb-7 lg:flex-row lg:items-end">
         <div>
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-muted">
-            <span>Command Dashboard</span>
-            <span>·</span>
-            <span>{state.user.institution}</span>
-            <span>·</span>
-            <span>{seasonInfo.badgeLabel}</span>
+          <div className="flex items-center gap-3">
+            <AcaflowLogo variant="mark" size="md" animated />
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-muted">
+              <span>Command Dashboard</span>
+              <span>·</span>
+              <span>{state.user.institution}</span>
+              <span>·</span>
+              <span>{seasonInfo.badgeLabel}</span>
+            </div>
           </div>
           <h1 className="mt-2 font-serif text-4xl text-foreground sm:text-5xl">
             Good focus, {state.user.full_name.split(" ")[0]}.

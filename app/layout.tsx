@@ -39,25 +39,38 @@ export function generateMetadata(): Metadata {
   const title = `${BRAND_DNA.brandName} — Exam-Aware Academic Calendar & Adaptive Workflow`;
   const description =
     "Evergreen exam-aware academic calendar, adaptive resolution streak engine with automatic annual New Year rollovers, and 2-way Telegram/WhatsApp reminders for Indian college students.";
-  const ogImageUrl = `${appUrl}${POMELLI_ASSET_PATHS.ogBanner}`;
+  const ogImageUrl = assets.hasOgBanner
+    ? `${appUrl}${POMELLI_ASSET_PATHS.ogBanner}`
+    : `${appUrl}/og-logo.png`;
 
   return {
     metadataBase: new URL(appUrl),
     title,
     description,
+    icons: {
+      icon: [{ url: "/favicon.png", type: "image/png" }],
+      shortcut: ["/favicon.png"],
+    },
     openGraph: {
       title,
       description,
       url: appUrl,
       siteName: BRAND_DNA.brandName,
       type: "website",
-      ...(assets.hasOgBanner ? { images: [{ url: ogImageUrl }] } : {}),
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: "AcaFlow — Academic Flow & Reminders",
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      ...(assets.hasOgBanner ? { images: [ogImageUrl] } : {}),
+      images: [ogImageUrl],
     },
   };
 }
