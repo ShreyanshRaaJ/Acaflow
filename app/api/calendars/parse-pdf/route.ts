@@ -138,8 +138,31 @@ function buildSmartFallbackEvents(
   ];
 }
 
+function isGeminiRateLimitError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const candidate = err as {
+    status?: number;
+    code?: number;
+    message?: string;
+    cause?: { status?: number; code?: number; message?: string };
+  };
+  if (
+    candidate.status === 429 ||
+    candidate.code === 429 ||
+    candidate.cause?.status === 429 ||
+    candidate.cause?.code === 429
+  ) {
+    return true;
+  }
+  const msg = `${candidate.message ?? ""} ${candidate.cause?.message ?? ""}`;
+  return /429|RESOURCE_EXHAUSTED|quota|rate[- ]?limit|too many requests/i.test(
+    msg
+  );
+}
+
 export async function POST(req: NextRequest) {
   const defaultYear = getActiveAcademicYear();
+  const modelName = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   try {
     let targetYear = defaultYear;
     let filename = `college-academic-calendar-${defaultYear}.pdf`;
@@ -227,7 +250,7 @@ export async function POST(req: NextRequest) {
     }
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: modelName,
       contents: [{ role: "user", parts }],
       config: {
         responseMimeType: "application/json",
@@ -267,6 +290,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       mode: "gemini_api",
+      model: modelName,
       sourceFilename: filename,
       events:
         cleanEvents.length > 0
@@ -274,6 +298,19 @@ export async function POST(req: NextRequest) {
           : buildSmartFallbackEvents(filename, targetYear),
     });
   } catch (err) {
+    if (isGeminiRateLimitError(err)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          errorCode: "GEMINI_RATE_LIMITED",
+          model: modelName,
+          error:
+            "Gemini free-tier rate limit reached. Please wait about a minute and try again, or switch GEMINI_MODEL to gemini-2.5-flash-lite in your environment settings.",
+        },
+        { status: 429 }
+      );
+    }
+
     const fallbackEvents = buildSmartFallbackEvents(
       "college-calendar.pdf",
       defaultYear
@@ -281,6 +318,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       mode: "fallback_on_error",
+      model: modelName,
       warning:
         err instanceof Error ? err.message : "Gemini parse fallback engaged",
       events: fallbackEvents,

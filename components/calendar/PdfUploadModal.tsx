@@ -39,12 +39,14 @@ export function PdfUploadModal({
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [modeNote, setModeNote] = useState<string>("");
+  const [errorNote, setErrorNote] = useState<string>("");
   const [sourceName, setSourceName] = useState<string>("");
   const [rows, setRows] = useState<ParsedCalendarEvent[]>([]);
 
   const parseFile = async (file?: File, sampleName?: string) => {
     setLoading(true);
     setModeNote("");
+    setErrorNote("");
     try {
       let res: Response;
       if (file) {
@@ -69,19 +71,33 @@ export function PdfUploadModal({
       const data = (await res.json()) as {
         ok?: boolean;
         mode?: string;
+        model?: string;
         message?: string;
+        error?: string;
         events?: ParsedCalendarEvent[];
       };
+
+      if (!res.ok || data.ok === false) {
+        setErrorNote(
+          data.error ||
+            "Unable to parse calendar right now. Please retry in a minute."
+        );
+        return;
+      }
 
       if (Array.isArray(data.events)) {
         setRows(data.events);
         setModeNote(
           data.message ||
             (data.mode === "gemini_api"
-              ? "Parsed live with Gemini 2.5 Flash structured JSON schema."
+              ? `Parsed live with ${data.model || "gemini-2.5-flash"} structured JSON schema.`
               : "Parsed via local academic calendar fallback — review & edit before importing.")
         );
       }
+    } catch {
+      setErrorNote(
+        "Network error while contacting the calendar parser. Please retry."
+      );
     } finally {
       setLoading(false);
     }
@@ -193,6 +209,15 @@ export function PdfUploadModal({
             </EditorialButton>
           </div>
         </div>
+
+        {errorNote && (
+          <div
+            role="alert"
+            className="rounded-md border border-[#E85D2A]/45 bg-[#E85D2A]/10 px-3.5 py-2.5 text-xs text-foreground"
+          >
+            {errorNote}
+          </div>
+        )}
 
         {modeNote && (
           <div className="rounded-md border border-hairline bg-surface-subtle px-3.5 py-2.5 font-mono text-[11px] text-muted">
