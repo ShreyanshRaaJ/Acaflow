@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 interface AcaflowLogoProps {
   /**
    * - `showcase`: Prominent square animated lockup (loading screen)
-   * - `compact`: Tightly cropped animated emblem + "AcaFlow" wordmark (Navbar, Footer, Auth)
-   * - `mark`: Tightly cropped animated emblem only (Dashboard header, badges)
+   * - `compact`: Tightly cropped animated "A" emblem + "AcaFlow" wordmark (Navbar, Footer, Auth)
+   * - `mark`: Tightly cropped animated "A" emblem only (Dashboard header)
    */
   variant?: "showcase" | "compact" | "mark";
   size?: "sm" | "md" | "lg" | "xl";
@@ -20,11 +20,12 @@ interface AcaflowLogoProps {
  * Reusable AcaFlow Brand Logo component for the burnt-orange (#E85D2A) &
  * emerald (#2F6F5E / #5AB89F) animated GIF (`640x360`, dark `#070A0B` backdrop).
  *
- * - Clips outer landscape padding & bottom-right corner mark using `overflow-hidden`
- *   + centered `object-cover` + calibrated scale.
- * - Uses `dark:brightness-[0.94] dark:contrast-[1.18] dark:mix-blend-screen` so the
- *   dark background drops to pure black and blends invisibly on dark surfaces.
- * - Uses standard `<img>` so Next.js never freezes the GIF animation.
+ * Emblem crop math (`variant="compact" | "mark"`):
+ * - Inside the `640x360` GIF, the graduation-cap "A" + infinity ribbon spans y=23.6%..57.8%
+ *   and the word "Acaflow" starts at y=60.5%.
+ * - Using a tight inner `h-[78%] w-full overflow-hidden` clip frame with `origin-top` +
+ *   `scale-[2.55] -translate-y-[53%]` centers the "A" emblem cleanly while clipping 100%
+ *   of the bottom "Acaflow" wordmark and the far bottom-right corner star.
  */
 export function AcaflowLogo({
   variant = "compact",
@@ -75,12 +76,14 @@ export function AcaflowLogo({
       )}
     >
       {animated ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img
-          src="/logo-animated.gif"
-          alt="AcaFlow emblem"
-          className="h-full w-full scale-[2.35] object-cover object-[49%_34%] dark:brightness-[0.94] dark:contrast-[1.2] dark:mix-blend-screen"
-        />
+        <span className="block h-[78%] w-full overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo-animated.gif"
+            alt="AcaFlow emblem"
+            className="h-full w-full origin-top -translate-y-[53%] scale-[2.55] object-cover object-top dark:brightness-[0.94] dark:contrast-[1.2] dark:mix-blend-screen"
+          />
+        </span>
       ) : (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img

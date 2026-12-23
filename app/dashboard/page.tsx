@@ -1,48 +1,33 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowUpRight,
-  Calendar,
   Check,
-  Clock,
   Flame,
   RotateCcw,
   Share2,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from "lucide-react";
 import { useAcaFlow } from "@/lib/demo-store";
 import { getSelectableAcademicYears } from "@/lib/academic-year";
-import {
-  EditorialButton,
-  EventTypePill,
-  ExamStressMeter,
-  StressBadge,
-} from "@/components/ui/Primitives";
-import { AcaflowLogo } from "@/components/brand/AcaflowLogo";
+import { EditorialButton, StressBadge } from "@/components/ui/Primitives";
+import { DotCanvasGraphic } from "@/components/DotCanvasGraphic";
+import { StreakDotGraph } from "@/components/StreakDotGraph";
+import type { DailyResolutionPlan } from "@/types/acaflow";
 import { cn, formatFullDate, formatShortDate } from "@/lib/utils";
-
-const BENTO_ITEM = {
-  hidden: { opacity: 0, y: 14 },
-  show: (delay = 0) => ({
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] as const },
-  }),
-};
 
 export default function DashboardPage() {
   const {
     state,
     stressSnapshot,
     dailyPlans,
-    seasonInfo,
     setActiveYear,
     setReferenceDate,
     recordCheckin,
@@ -51,6 +36,10 @@ export default function DashboardPage() {
 
   const y = state.activeYear;
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [modeSheetOpen, setModeSheetOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<DailyResolutionPlan | null>(
+    null
+  );
 
   const yearOptions = useMemo(() => {
     const base = getSelectableAcademicYears();
@@ -59,21 +48,15 @@ export default function DashboardPage() {
 
   const quickSimDates = useMemo(
     () => [
-      { label: "New Year Launch", date: `${y}-01-14`, desc: "Jan–Mar sprint, normal stress" },
-      { label: "Normal Semester Week", date: `${y}-02-04`, desc: "Clear 5-day horizon" },
-      { label: "Mid-Sem Exam Alert", date: `${y}-03-26`, desc: "Maintenance Mode triggered" },
-      { label: "End-Sem Crunch", date: `${y}-05-08`, desc: "Peak stress 5/5 exam shield" },
+      { label: "New Year Launch", date: `${y}-01-14` },
+      { label: "Normal Week", date: `${y}-02-04` },
+      { label: "Mid-Sem Alert", date: `${y}-03-26` },
+      { label: "End-Sem Crunch", date: `${y}-05-08` },
     ],
     [y]
   );
 
-  const [countdownText, setCountdownText] = useState({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-    seconds: 0,
-    label: `Academic Year ${y}`,
-  });
+  const [countdownDays, setCountdownDays] = useState<number>(0);
 
   useEffect(() => {
     const compute = () => {
@@ -83,23 +66,10 @@ export default function DashboardPage() {
         : `${y}-01-01T00:00:00+05:30`;
       const target = new Date(targetIso);
       const diffMs = Math.max(0, target.getTime() - now.getTime());
-      const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diffMs / (1000 * 60 * 60)) % 24);
-      const minutes = Math.floor((diffMs / (1000 * 60)) % 60);
-      const seconds = Math.floor((diffMs / 1000) % 60);
-
-      setCountdownText({
-        days,
-        hours,
-        minutes,
-        seconds,
-        label: stressSnapshot.nextMajorEvent
-          ? stressSnapshot.nextMajorEvent.title
-          : `Academic Year ${y}`,
-      });
+      setCountdownDays(Math.floor(diffMs / (1000 * 60 * 60 * 24)));
     };
     compute();
-    const timer = setInterval(compute, 1000);
+    const timer = setInterval(compute, 60000);
     return () => clearInterval(timer);
   }, [stressSnapshot.nextMajorEvent, y]);
 
@@ -108,301 +78,162 @@ export default function DashboardPage() {
     [state.resolutions]
   );
 
-  const longestStreak = useMemo(
-    () =>
-      state.resolutions.reduce(
-        (max, r) => (r.longest_streak > max ? r.longest_streak : max),
-        0
-      ),
-    [state.resolutions]
-  );
-
-  const weeklyBars = useMemo(() => {
-    const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const doneCountToday = state.checkinLogs.filter(
-      (c) => c.log_date === state.referenceDate && c.status === "done"
-    ).length;
-    const totalRes = Math.max(1, state.resolutions.length);
-    const todayPct = Math.min(100, Math.round((doneCountToday / totalRes) * 100));
-    const base = [100, 100, 75, 100, 100, 75, Math.max(50, todayPct)];
-    return labels.map((day, i) => ({
-      day,
-      pct: base[i] ?? 80,
-      mode:
-        i >= 4 && stressSnapshot.mode === "maintenance"
-          ? "maintenance"
-          : "normal",
-    }));
-  }, [
-    state.checkinLogs,
-    state.referenceDate,
-    state.resolutions.length,
-    stressSnapshot.mode,
-  ]);
-
-  const weeklyAvg = Math.round(
-    weeklyBars.reduce((acc, b) => acc + b.pct, 0) / weeklyBars.length
-  );
-
   const upcomingEvents = useMemo(
     () =>
       state.events
         .filter((e) => e.end_date >= state.referenceDate)
-        .slice(0, 5),
+        .slice(0, 4),
     [state.events, state.referenceDate]
   );
 
   return (
-    <div className="mx-auto max-w-[1380px] px-4 py-10 sm:px-6 lg:px-8">
-      {/* Clean, Uncrowded Dashboard Header */}
-      <div className="flex flex-col justify-between gap-6 border-b border-hairline pb-8 lg:flex-row lg:items-end">
+    <div className="mx-auto max-w-[1220px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      {/* Pure Frameless HTML5 <canvas> Dot Wave Backdrop — ZERO box, ZERO border, ZERO text */}
+      <div className="h-28 w-full sm:h-36">
+        <DotCanvasGraphic mode={stressSnapshot.mode} spacing={18} />
+      </div>
+
+      {/* Minimal Header */}
+      <div className="mt-4 flex flex-col justify-between gap-5 border-b border-hairline pb-6 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-3">
-            <AcaflowLogo variant="mark" size="md" animated />
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-muted">
-              <span>Command Dashboard</span>
-              <span>·</span>
-              <span>{state.user.institution}</span>
-            </div>
-          </div>
-          <h1 className="mt-3 font-serif text-4xl text-foreground sm:text-5xl">
-            Good focus, {state.user.full_name.split(" ")[0]}.
+          <h1 className="font-serif text-4xl tracking-tight text-foreground sm:text-5xl">
+            {state.user.full_name.split(" ")[0]}
           </h1>
-          <p className="mt-2 text-sm text-muted">
-            Active date:{" "}
-            <span className="font-mono text-foreground">
-              {formatFullDate(state.referenceDate)}
-            </span>{" "}
-            · {seasonInfo.badgeLabel}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-xs text-muted">
+            <span>{formatFullDate(state.referenceDate)}</span>
+            <button
+              type="button"
+              onClick={() => setModeSheetOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-hairline px-2.5 py-0.5 text-[11px] transition-colors hover:border-foreground/25 hover:text-foreground"
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  stressSnapshot.mode === "maintenance"
+                    ? "animate-pulse bg-[#E85D2A]"
+                    : "bg-[#5AB89F]"
+                )}
+              />
+              {stressSnapshot.mode === "maintenance"
+                ? `Exam Shield · S${stressSnapshot.maxStress}`
+                : `Normal · S${stressSnapshot.maxStress}`}
+            </button>
+          </div>
         </div>
 
-        {/* Contextual Controls (moved cleanly out of global navbar) */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Live Mode Badge */}
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider",
-              stressSnapshot.mode === "maintenance"
-                ? "border-[#E85D2A]/40 bg-[#E85D2A]/10 text-[#E85D2A]"
-                : "border-[#2F6F5E]/40 bg-[#2F6F5E]/10 text-[#2F6F5E] dark:text-[#5AB89F]"
-            )}
-          >
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                stressSnapshot.mode === "maintenance"
-                  ? "bg-[#E85D2A]"
-                  : "bg-[#2F6F5E]"
-              )}
-            />
-            {stressSnapshot.mode === "maintenance"
-              ? "Maintenance Mode"
-              : "Normal Mode"}
-          </span>
-
-          {/* Year Selector */}
+        {/* Compact Contextual Controls */}
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={y}
             onChange={(e) => setActiveYear(Number(e.target.value))}
             aria-label="Select academic year"
-            className="h-9 rounded-lg border border-hairline bg-surface px-3 font-mono text-xs text-foreground transition-colors hover:border-[#E85D2A]/40 focus:border-[#E85D2A] focus:outline-none"
+            className="h-8 rounded-lg border border-hairline bg-surface px-2.5 font-mono text-xs text-foreground focus:border-[#E85D2A] focus:outline-none"
           >
             {yearOptions.map((yr) => (
               <option key={yr} value={yr}>
-                Year {yr}
+                {yr}
               </option>
             ))}
           </select>
 
           <Link href={`/c/${state.calendar.share_slug}`}>
-            <EditorialButton variant="outline" size="sm" className="h-9">
+            <EditorialButton variant="outline" size="sm" aria-label="Share link">
               <Share2 className="h-3.5 w-3.5" />
-              Share Link
+              <span className="hidden sm:inline">Share</span>
             </EditorialButton>
           </Link>
 
           <EditorialButton
             variant="secondary"
             size="sm"
-            className="h-9"
             onClick={() => setDrawerOpen(true)}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            Simulate Date
+            <span>Simulate</span>
           </EditorialButton>
         </div>
       </div>
 
-      {/* Spacious Bento Grid Row 1 (gap-6, p-6) */}
-      <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-12">
-        {/* Live Milestone Countdown (5 cols) */}
-        <motion.div
-          variants={BENTO_ITEM}
-          initial="hidden"
-          animate="show"
-          custom={0}
-          className="rounded-xl border border-hairline bg-surface p-6 transition-colors hover:border-foreground/20 md:col-span-5"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
-              LIVE IST MILESTONE COUNTDOWN
-            </span>
-            <Clock className="h-4 w-4 text-[#E85D2A]" />
+      {/* Borderless Hairline KPI Strip (Zero Nested Boxes) */}
+      <div className="grid grid-cols-3 divide-x divide-hairline border-b border-hairline py-6">
+        <div className="pr-4">
+          <div className="font-mono text-2xl font-semibold tabular-mono text-foreground sm:text-3xl">
+            {countdownDays}d
           </div>
-          <div className="mt-3 truncate text-sm font-medium text-foreground">
-            {countdownText.label}
+          <div className="mt-1 truncate font-mono text-[10px] uppercase tracking-wider text-muted">
+            {stressSnapshot.nextMajorEvent
+              ? stressSnapshot.nextMajorEvent.title.split(" (")[0]
+              : "Next Exam"}
           </div>
-          <div className="mt-5 grid grid-cols-4 gap-2.5">
-            {[
-              {
-                label: "DAYS",
-                value: String(countdownText.days).padStart(2, "0"),
-              },
-              {
-                label: "HRS",
-                value: String(countdownText.hours).padStart(2, "0"),
-              },
-              {
-                label: "MIN",
-                value: String(countdownText.minutes).padStart(2, "0"),
-              },
-              {
-                label: "SEC",
-                value: String(countdownText.seconds).padStart(2, "0"),
-              },
-            ].map((unit) => (
-              <div
-                key={unit.label}
-                className="rounded-lg border border-hairline bg-background px-2.5 py-3 text-center"
-              >
-                <div className="font-mono text-xl font-semibold tabular-mono text-foreground sm:text-2xl">
-                  {unit.value}
-                </div>
-                <div className="mt-0.5 font-mono text-[9px] uppercase tracking-wider text-muted">
-                  {unit.label}
-                </div>
-              </div>
-            ))}
-          </div>
-        </motion.div>
+        </div>
 
-        {/* Dynamic Exam-Stress Meter (4 cols) */}
-        <motion.div
-          variants={BENTO_ITEM}
-          initial="hidden"
-          animate="show"
-          custom={0.07}
-          className="flex flex-col justify-between rounded-xl border border-hairline bg-surface p-6 transition-colors hover:border-foreground/20 md:col-span-4"
+        <button
+          type="button"
+          onClick={() => setModeSheetOpen(true)}
+          className="px-4 text-left transition-opacity hover:opacity-80 sm:px-6"
         >
-          <ExamStressMeter
-            scorePercent={stressSnapshot.stressScorePercent}
-            maxStress={stressSnapshot.maxStress}
-            totalStress={stressSnapshot.totalStress}
-            mode={stressSnapshot.mode}
-          />
           <div
             className={cn(
-              "mt-5 rounded-xl border p-3.5 text-xs leading-relaxed",
+              "font-mono text-2xl font-semibold tabular-mono sm:text-3xl",
               stressSnapshot.mode === "maintenance"
-                ? "border-[#E85D2A]/40 bg-[#E85D2A]/10 text-foreground"
-                : "border-[#2F6F5E]/40 bg-[#2F6F5E]/10 text-foreground"
+                ? "text-[#E85D2A]"
+                : "text-[#2F6F5E] dark:text-[#5AB89F]"
             )}
           >
-            <div className="flex items-start gap-2.5">
-              {stressSnapshot.mode === "maintenance" ? (
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E85D2A]" />
-              ) : (
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2F6F5E] dark:text-[#5AB89F]" />
-              )}
-              <span>{stressSnapshot.reason}</span>
-            </div>
+            {stressSnapshot.stressScorePercent}%
           </div>
-        </motion.div>
+          <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted">
+            5-Day Stress
+          </div>
+        </button>
 
-        {/* Streak Flame Tracker (3 cols) */}
-        <motion.div
-          variants={BENTO_ITEM}
-          initial="hidden"
-          animate="show"
-          custom={0.14}
-          className="flex flex-col justify-between rounded-xl border border-hairline bg-surface p-6 transition-colors hover:border-foreground/20 md:col-span-3"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
-              STREAK ENGINE
-            </span>
-            <motion.div
-              animate={{ scale: [1, 1.14, 1], rotate: [0, -4, 4, 0] }}
-              transition={{ repeat: Infinity, duration: 2.6, ease: "easeInOut" }}
-            >
-              <Flame className="h-5 w-5 text-[#E85D2A]" />
-            </motion.div>
+        <div className="pl-4 sm:pl-6">
+          <div className="inline-flex items-center gap-1.5 font-mono text-2xl font-semibold tabular-mono text-foreground sm:text-3xl">
+            <Flame className="h-5 w-5 text-[#E85D2A]" />
+            {totalActiveStreak}d
           </div>
-          <div className="mt-4">
-            <div className="font-mono text-4xl font-semibold tabular-mono text-foreground">
-              {totalActiveStreak}
-              <span className="ml-1.5 text-sm font-normal text-muted">
-                days
-              </span>
-            </div>
-            <div className="mt-1.5 font-mono text-xs text-muted">
-              Best habit:{" "}
-              <span className="text-[#2F6F5E] dark:text-[#5AB89F]">
-                {longestStreak}d unbroken
-              </span>
-            </div>
+          <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted">
+            Total Streak
           </div>
-          <div className="mt-5 flex items-center justify-between border-t border-hairline pt-3.5 font-mono text-[11px]">
-            <span className="text-muted">Exam Shield</span>
-            <span
-              className={
-                stressSnapshot.mode === "maintenance"
-                  ? "text-[#E85D2A]"
-                  : "text-[#2F6F5E] dark:text-[#5AB89F]"
-              }
-            >
-              {stressSnapshot.mode === "maintenance" ? "ACTIVE" : "STANDBY"}
-            </span>
-          </div>
-        </motion.div>
+        </div>
       </div>
 
-      {/* Spacious Bento Grid Row 2 (gap-6) */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Daily Resolution Plans (7 cols) */}
-        <motion.div
-          variants={BENTO_ITEM}
-          initial="hidden"
-          animate="show"
-          custom={0.18}
-          className="overflow-hidden rounded-xl border border-hairline bg-surface lg:col-span-7"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline p-6">
-            <div>
-              <h2 className="font-serif text-2xl text-foreground">
-                Today&apos;s Adaptive Targets
-              </h2>
-              <p className="mt-0.5 text-xs text-muted">
-                {seasonInfo.panelHeading} · Calibrated for{" "}
-                {formatShortDate(state.referenceDate)}, {y}.
-              </p>
-            </div>
-            <span
-              className={cn(
-                "rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-wider",
-                stressSnapshot.mode === "maintenance"
-                  ? "border-[#E85D2A]/40 bg-[#E85D2A]/10 text-[#E85D2A]"
-                  : "border-[#2F6F5E]/40 bg-[#2F6F5E]/10 text-[#2F6F5E] dark:text-[#5AB89F]"
-              )}
-            >
-              {stressSnapshot.mode === "maintenance"
-                ? "Maintenance Targets"
-                : "Normal Targets"}
+      {/* Interactive GitHub-Style Dot Streak Graph (Click/Tap any dot for full day overview) */}
+      <section className="border-b border-hairline py-8">
+        <div className="mb-4 flex items-center justify-between">
+          <span className="font-mono text-[11px] uppercase tracking-widest text-muted">
+            Consistency Matrix
+          </span>
+          <Link
+            href="/workflow"
+            className="inline-flex items-center gap-1 font-mono text-[11px] text-muted hover:text-foreground"
+          >
+            Workflow <ArrowUpRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <StreakDotGraph
+          events={state.events}
+          resolutions={state.resolutions}
+          checkinLogs={state.checkinLogs}
+          referenceDate={state.referenceDate}
+          weeks={16}
+        />
+      </section>
+
+      {/* Main Split: Ultra-Clean Single-Line Habits + Minimal Upcoming Milestones */}
+      <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-12">
+        {/* Hairline-Divided Single-Line Habits (7 cols) */}
+        <section className="lg:col-span-7">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="font-mono text-[11px] uppercase tracking-widest text-muted">
+              Today&apos;s Habits
+            </span>
+            <span className="font-mono text-[11px] text-muted">
+              {stressSnapshot.mode === "maintenance" ? "Maint. Floor" : "Normal"}
             </span>
           </div>
 
-          <div className="divide-y divide-hairline">
+          <div className="divide-y divide-hairline border-y border-hairline">
             {dailyPlans.map((plan) => {
               const todayLog = state.checkinLogs.find(
                 (c) =>
@@ -410,194 +241,92 @@ export default function DashboardPage() {
                   c.log_date === state.referenceDate
               );
               const isDone = todayLog?.status === "done";
-              const isShifted = todayLog?.status === "shifted";
 
               return (
                 <div
                   key={plan.resolution.id}
-                  className="flex flex-col justify-between gap-4 p-6 transition-colors hover:bg-surface-subtle/30 sm:flex-row sm:items-center"
+                  className="flex items-center justify-between gap-3 py-3.5 transition-colors hover:bg-surface-subtle/30"
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-foreground">
-                        {plan.resolution.title}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlan(plan)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+                  >
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {plan.resolution.title}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-2.5 font-mono text-xs tabular-mono">
+                      <span className="inline-flex items-center gap-1 text-muted">
+                        <Flame className="h-3 w-3 text-[#E85D2A]" />
+                        {plan.resolution.current_streak}d
                       </span>
-                      <span className="rounded-sm border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                        {plan.resolution.category}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono text-xs text-muted">
-                      <span className="inline-flex items-center gap-1 text-[#E85D2A]">
-                        <Flame className="h-3.5 w-3.5" />
-                        {plan.resolution.current_streak}d streak
-                      </span>
-                      <span>
-                        Target:{" "}
-                        <strong className="text-foreground">
-                          {plan.targetMins} min
-                        </strong>
-                        {plan.appliedMode === "maintenance" && (
-                          <span className="ml-1 text-[#2F6F5E] dark:text-[#5AB89F]">
-                            (normal {plan.resolution.normal_target_mins}m)
-                          </span>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 font-semibold",
+                          plan.appliedMode === "maintenance"
+                            ? "bg-[#E85D2A]/15 text-[#E85D2A]"
+                            : "bg-[#2F6F5E]/15 text-[#2F6F5E] dark:text-[#5AB89F]"
                         )}
+                      >
+                        {plan.targetMins}m
                       </span>
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <EditorialButton
-                      size="sm"
-                      variant={isDone ? "sage" : "primary"}
-                      onClick={() => recordCheckin(plan.resolution.id, "done")}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      {isDone ? "Completed" : `Done (${plan.targetMins}m)`}
-                    </EditorialButton>
-                    <EditorialButton
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        recordCheckin(plan.resolution.id, "shifted")
-                      }
-                    >
-                      {isShifted ? "Shifted" : "Shift"}
-                    </EditorialButton>
-                  </div>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.92 }}
+                    onClick={() => recordCheckin(plan.resolution.id, "done")}
+                    aria-label={`Mark ${plan.resolution.title} done`}
+                    className={cn(
+                      "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
+                      isDone
+                        ? "border-[#2F6F5E] bg-[#2F6F5E] text-white"
+                        : "border-hairline bg-transparent text-muted hover:border-[#E85D2A] hover:text-[#E85D2A]"
+                    )}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </motion.button>
                 </div>
               );
             })}
           </div>
+        </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface-subtle/35 px-6 py-3.5 text-xs">
+        {/* Minimal Upcoming Milestones (5 cols) */}
+        <section className="lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="font-mono text-[11px] uppercase tracking-widest text-muted">
+              Upcoming {y}
+            </span>
             <Link
-              href="/workflow"
-              className="inline-flex items-center gap-1.5 font-medium text-foreground transition-colors hover:text-[#E85D2A]"
+              href="/calendar"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-muted hover:text-foreground"
             >
-              Manage Resolutions &amp; Kanban Board
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-            <Link
-              href="/reminders"
-              className="font-mono text-[11px] text-muted hover:text-foreground"
-            >
-              Configure Telegram Check-ins →
+              Calendar <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>
-        </motion.div>
 
-        {/* Right Column: Sunday Reset + Upcoming Milestones (5 cols) */}
-        <div className="space-y-6 lg:col-span-5">
-          {/* Sunday Reset Weekly Consistency Card */}
-          <motion.div
-            variants={BENTO_ITEM}
-            initial="hidden"
-            animate="show"
-            custom={0.22}
-            className="rounded-xl border border-hairline bg-surface p-6"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-[#2F6F5E] dark:text-[#5AB89F]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  SUNDAY RESET · WEEKLY CONSISTENCY
-                </div>
-                <h2 className="mt-1.5 font-serif text-2xl text-foreground">
-                  {weeklyAvg}% Weekly Rhythm
-                </h2>
-              </div>
-              <Link
-                href="/reminders"
-                className="rounded-lg border border-hairline px-2.5 py-1 font-mono text-[10px] text-muted transition-colors hover:text-foreground"
+          <div className="divide-y divide-hairline border-y border-hairline">
+            {upcomingEvents.map((evt) => (
+              <div
+                key={evt.id}
+                className="flex items-center justify-between gap-3 py-3.5 text-xs"
               >
-                Digest Studio
-              </Link>
-            </div>
-
-            <div className="mt-5 grid grid-cols-7 gap-2.5">
-              {weeklyBars.map((bar) => (
-                <div key={bar.day} className="flex flex-col items-center gap-2">
-                  <div className="flex h-24 w-full items-end rounded-md border border-hairline bg-background p-1">
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: `${bar.pct}%` }}
-                      transition={{
-                        type: "spring",
-                        stiffness: 260,
-                        damping: 24,
-                      }}
-                      className={cn(
-                        "w-full rounded-[3px]",
-                        bar.mode === "maintenance"
-                          ? "bg-[#E85D2A]"
-                          : "bg-[#2F6F5E]"
-                      )}
-                    />
-                  </div>
-                  <span className="font-mono text-[10px] text-muted">
-                    {bar.day}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <p className="mt-4 text-xs leading-relaxed text-muted">
-              Vermilion bars indicate days where Maintenance Mode protected your
-              streak ahead of exam pressure.
-            </p>
-          </motion.div>
-
-          {/* Upcoming Milestones */}
-          <motion.div
-            variants={BENTO_ITEM}
-            initial="hidden"
-            animate="show"
-            custom={0.28}
-            className="overflow-hidden rounded-xl border border-hairline bg-surface"
-          >
-            <div className="flex items-center justify-between border-b border-hairline px-6 py-4">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-[#E85D2A]" />
-                <span className="font-mono text-xs uppercase tracking-wider text-foreground">
-                  Upcoming {y} Milestones
+                <span className="shrink-0 font-mono text-[11px] text-muted">
+                  {formatShortDate(evt.start_date)}
                 </span>
+                <span className="min-w-0 flex-1 truncate text-foreground">
+                  {evt.title}
+                </span>
+                <StressBadge weight={evt.stress_weight} compact />
               </div>
-              <Link
-                href="/calendar"
-                className="font-mono text-[11px] text-muted hover:text-foreground"
-              >
-                Full Calendar →
-              </Link>
-            </div>
-            <div className="divide-y divide-hairline">
-              {upcomingEvents.map((evt) => (
-                <div
-                  key={evt.id}
-                  className="flex items-center justify-between gap-3 px-6 py-3.5 transition-colors hover:bg-surface-subtle/30"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-foreground">
-                      {evt.title}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2">
-                      <EventTypePill eventType={evt.event_type} />
-                      <span className="font-mono text-[11px] text-muted">
-                        {formatShortDate(evt.start_date)}
-                        {evt.end_date !== evt.start_date
-                          ? ` – ${formatShortDate(evt.end_date)}`
-                          : ""}
-                      </span>
-                    </div>
-                  </div>
-                  <StressBadge weight={evt.stress_weight} compact />
-                </div>
-              ))}
-            </div>
-          </motion.div>
-        </div>
+            ))}
+          </div>
+        </section>
       </div>
 
-      {/* Slide-Over Scenario & Simulation Controls Drawer */}
+      {/* Slide-Over Simulation Drawer */}
       <AnimatePresence>
         {drawerOpen && (
           <motion.div
@@ -605,10 +334,10 @@ export default function DashboardPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
-            aria-label="Exam Simulation Controls"
+            aria-label="Simulate Academic Date"
           >
             <motion.div
               initial={{ x: "100%" }}
@@ -616,67 +345,51 @@ export default function DashboardPage() {
               exit={{ x: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-full w-full max-w-md flex-col border-l border-hairline bg-surface p-6 text-foreground shadow-2xl"
+              className="flex h-full w-full max-w-sm flex-col border-l border-hairline bg-surface p-6 text-foreground shadow-2xl"
             >
-              <div className="flex items-start justify-between border-b border-hairline pb-4">
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-widest text-[#E85D2A]">
-                    EXAM-ENGINE SIMULATOR
-                  </span>
-                  <h3 className="mt-1 font-serif text-2xl">
-                    Date &amp; Semester Controls
-                  </h3>
-                </div>
+              <div className="flex items-center justify-between border-b border-hairline pb-4">
+                <h3 className="font-serif text-2xl">Simulate Date</h3>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close drawer"
-                  className="rounded-lg border border-hairline p-1.5 text-muted hover:bg-surface-subtle hover:text-foreground"
+                  className="rounded-full border border-hairline p-1.5 text-muted hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="mt-6 flex-1 space-y-6 overflow-y-auto">
-                <div>
-                  <label className="block font-mono text-[10px] uppercase tracking-widest text-muted">
-                    Quick Semester Scenarios ({y})
-                  </label>
-                  <div className="mt-2.5 space-y-2">
-                    {quickSimDates.map((item) => {
-                      const active = state.referenceDate === item.date;
-                      return (
-                        <button
-                          key={item.date}
-                          type="button"
-                          onClick={() => setReferenceDate(item.date)}
-                          className={cn(
-                            "flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition-colors",
-                            active
-                              ? "border-[#E85D2A] bg-[#E85D2A]/10"
-                              : "border-hairline bg-background hover:bg-surface-subtle"
-                          )}
-                        >
-                          <div>
-                            <div className="text-sm font-medium text-foreground">
-                              {item.label}
-                            </div>
-                            <div className="mt-0.5 text-xs text-muted">
-                              {item.desc}
-                            </div>
-                          </div>
-                          <span className="font-mono text-xs text-muted">
-                            {formatShortDate(item.date)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+              <div className="mt-5 flex-1 space-y-5 overflow-y-auto">
+                <div className="divide-y divide-hairline border-y border-hairline">
+                  {quickSimDates.map((item) => {
+                    const active = state.referenceDate === item.date;
+                    return (
+                      <button
+                        key={item.date}
+                        type="button"
+                        onClick={() => {
+                          setReferenceDate(item.date);
+                          setDrawerOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between py-3.5 text-left text-sm transition-colors",
+                          active
+                            ? "font-medium text-[#E85D2A]"
+                            : "text-foreground hover:text-[#E85D2A]"
+                        )}
+                      >
+                        <span>{item.label}</span>
+                        <span className="font-mono text-xs text-muted">
+                          {formatShortDate(item.date)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div>
                   <label className="block font-mono text-[10px] uppercase tracking-widest text-muted">
-                    Custom Reference Date
+                    Custom Date
                   </label>
                   <input
                     type="date"
@@ -684,7 +397,7 @@ export default function DashboardPage() {
                     onChange={(e) => {
                       if (e.target.value) setReferenceDate(e.target.value);
                     }}
-                    className="mt-2 w-full rounded-lg border border-hairline bg-background px-3 py-2.5 font-mono text-xs text-foreground focus:border-[#E85D2A] focus:outline-none"
+                    className="mt-2 w-full rounded-lg border border-hairline bg-background px-3 py-2 font-mono text-xs text-foreground"
                   />
                 </div>
               </div>
@@ -699,7 +412,7 @@ export default function DashboardPage() {
                   className="inline-flex items-center gap-1.5 font-mono text-xs text-muted hover:text-foreground"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Reset Demo Workspace
+                  Reset Demo
                 </button>
                 <EditorialButton
                   variant="primary"
@@ -713,6 +426,160 @@ export default function DashboardPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Compact Detail Popover / Mobile Bottom Sheet for Status or Habit Row */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {(modeSheetOpen || selectedPlan) && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => {
+                  setModeSheetOpen(false);
+                  setSelectedPlan(null);
+                }}
+                className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center sm:p-4"
+                role="dialog"
+                aria-modal="true"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 32, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 24, scale: 0.98 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md rounded-t-2xl border border-hairline bg-surface p-5 text-foreground shadow-2xl sm:rounded-2xl sm:p-6"
+                >
+                  <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-hairline sm:hidden" />
+
+                  {selectedPlan ? (
+                    <div className="space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+                            {selectedPlan.resolution.category}
+                          </span>
+                          <h3 className="mt-1 font-serif text-2xl">
+                            {selectedPlan.resolution.title}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPlan(null)}
+                          aria-label="Close"
+                          className="rounded-full border border-hairline p-1.5 text-muted hover:text-foreground"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 divide-x divide-hairline border-y border-hairline py-3 text-center font-mono">
+                        <div>
+                          <div className="text-[10px] uppercase text-muted">
+                            Normal
+                          </div>
+                          <div className="mt-1 text-sm font-semibold">
+                            {selectedPlan.resolution.normal_target_mins}m
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase text-muted">
+                            Exam Floor
+                          </div>
+                          <div className="mt-1 text-sm font-semibold text-[#E85D2A]">
+                            {selectedPlan.resolution.maintenance_target_mins}m
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase text-muted">
+                            Best
+                          </div>
+                          <div className="mt-1 text-sm font-semibold">
+                            {selectedPlan.resolution.longest_streak}d
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <EditorialButton
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            recordCheckin(
+                              selectedPlan.resolution.id,
+                              "shifted"
+                            );
+                            setSelectedPlan(null);
+                          }}
+                        >
+                          Shift Tomorrow
+                        </EditorialButton>
+                        <EditorialButton
+                          size="sm"
+                          variant="primary"
+                          onClick={() => {
+                            recordCheckin(selectedPlan.resolution.id, "done");
+                            setSelectedPlan(null);
+                          }}
+                        >
+                          Done ({selectedPlan.targetMins}m)
+                        </EditorialButton>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          {stressSnapshot.mode === "maintenance" ? (
+                            <ShieldAlert className="h-4 w-4 text-[#E85D2A]" />
+                          ) : (
+                            <ShieldCheck className="h-4 w-4 text-[#5AB89F]" />
+                          )}
+                          <h3 className="font-serif text-2xl">
+                            {stressSnapshot.mode === "maintenance"
+                              ? "Exam Shield Active"
+                              : "Normal Semester"}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setModeSheetOpen(false)}
+                          aria-label="Close"
+                          className="rounded-full border border-hairline p-1.5 text-muted hover:text-foreground"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <p className="text-xs leading-relaxed text-muted">
+                        {stressSnapshot.reason}
+                      </p>
+
+                      {stressSnapshot.activeEvents.length > 0 && (
+                        <div className="divide-y divide-hairline border-t border-hairline">
+                          {stressSnapshot.activeEvents.map((evt) => (
+                            <div
+                              key={evt.id}
+                              className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                            >
+                              <span className="truncate text-foreground">
+                                {evt.title} · {formatShortDate(evt.start_date)}
+                              </span>
+                              <StressBadge weight={evt.stress_weight} compact />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 }
