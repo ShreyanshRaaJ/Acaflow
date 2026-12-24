@@ -7,6 +7,8 @@ import { getSupabaseAdminClient } from "@/lib/supabase";
 
 export type UserRole = "student" | "admin";
 
+export const GLOBAL_EVENTS_SLUG = "global-academic-updates";
+
 export interface AuthenticatedProfile {
   user: User;
   role: UserRole;
