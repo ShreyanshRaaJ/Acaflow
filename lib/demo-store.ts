@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type {
@@ -45,9 +46,14 @@ import {
   buildDailyResolutionPlans,
   evaluateExamStress,
 } from "@/lib/exam-engine";
+import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase";
+import { formatCalendarTitleForTrack } from "@/lib/tracks";
 import { generateId } from "@/lib/utils";
 
-const STORAGE_KEY = "acaflow_evergreen_workspace_v2";
+const STORAGE_KEY = "acaflow_evergreen_workspace_v3";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AcaFlowWorkspaceState {
   activeYear: number;
@@ -73,7 +79,6 @@ function getInitialWorkspaceState(): AcaFlowWorkspaceState {
     checkinLogs: buildSeedCheckinLogs(year),
     notificationLogs: buildSeedNotificationLogs(year),
     kanbanTasks: buildSeedKanbanTasks(year),
-    // Start inside Q1 (Jan-Mar) of the active year so the New Year Resolution Season & Mid-Sem alert are immediately visible
     referenceDate: `${year}-03-25`,
     theme: "dark",
   };
@@ -82,6 +87,8 @@ function getInitialWorkspaceState(): AcaFlowWorkspaceState {
 interface AcaFlowContextValue {
   state: AcaFlowWorkspaceState;
   hydrated: boolean;
+  isAuthenticated: boolean;
+  supabaseSyncing: boolean;
   stressSnapshot: ExamStressSnapshot;
   dailyPlans: DailyResolutionPlan[];
   seasonInfo: ResolutionSeasonInfo;
@@ -90,10 +97,12 @@ interface AcaFlowContextValue {
   setActiveYear: (year: number) => void;
   setReferenceDate: (dateStr: string) => void;
   updateUserProfile: (patch: Partial<UserProfile>) => void;
+  selectAcademicTrack: (trackLabel: string, customInstitution?: string) => void;
   updateCalendarMeta: (patch: Partial<AcademicCalendar>) => void;
   addEvent: (evt: Omit<AcademicEvent, "id" | "calendar_id">) => AcademicEvent;
   updateEvent: (id: string, patch: Partial<AcademicEvent>) => void;
   deleteEvent: (id: string) => void;
+  clearAllEvents: () => void;
   importParsedEvents: (rows: ParsedCalendarEvent[]) => number;
   applyTemplatePreset: (preset: "btech" | "gate") => void;
   cloneSharedCalendar: (slug: string) => {
@@ -127,8 +136,12 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     getInitialWorkspaceState
   );
   const [hydrated, setHydrated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [supabaseSyncing, setSupabaseSyncing] = useState(false);
+  const authUserIdRef = useRef<string | null>(null);
+  const supabaseCalendarIdRef = useRef<string | null>(null);
 
-  // Hydrate from localStorage safely on client mount
+  // 1. Hydrate localStorage for unauthenticated / local demo mode
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -167,13 +180,148 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // 2. When authenticated via Supabase, load REAL user calendars & events (ZERO fake demo data!)
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let cancelled = false;
+
+    const loadAuthenticatedWorkspace = async (authUser: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    }) => {
+      authUserIdRef.current = authUser.id;
+      setIsAuthenticated(true);
+      setSupabaseSyncing(true);
+
+      try {
+        const metaTrack =
+          (authUser.user_metadata?.academic_track as string | undefined) || "";
+        const metaName =
+          (authUser.user_metadata?.full_name as string | undefined) ||
+          (authUser.user_metadata?.name as string | undefined) ||
+          authUser.email?.split("@")[0] ||
+          "Student";
+
+        const [calRes, resRes, notifRes] = await Promise.all([
+          supabase
+            .from("academic_calendars")
+            .select("*")
+            .eq("owner_id", authUser.id)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          supabase
+            .from("resolutions")
+            .select("*")
+            .eq("user_id", authUser.id)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("notification_logs")
+            .select("*")
+            .eq("user_id", authUser.id)
+            .order("sent_at", { ascending: false })
+            .limit(25),
+        ]);
+
+        const existingCal = (calRes.data?.[0] as AcademicCalendar | undefined) ?? null;
+        let realEvents: AcademicEvent[] = [];
+
+        if (existingCal) {
+          supabaseCalendarIdRef.current = existingCal.id;
+          const { data: evts } = await supabase
+            .from("academic_events")
+            .select("*")
+            .eq("calendar_id", existingCal.id)
+            .order("start_date", { ascending: true });
+          realEvents = (evts ?? []) as AcademicEvent[];
+        } else {
+          supabaseCalendarIdRef.current = null;
+        }
+
+        if (cancelled) return;
+
+        setState((prev) => {
+          const year = prev.activeYear;
+          const resolvedTrack =
+            existingCal?.institution ||
+            metaTrack ||
+            "Select your branch or exam";
+          const resolvedCal: AcademicCalendar = existingCal ?? {
+            id: `cal_${authUser.id.slice(0, 8)}`,
+            owner_id: authUser.id,
+            title: formatCalendarTitleForTrack(resolvedTrack, year),
+            institution: resolvedTrack,
+            share_slug: `u-${authUser.id.slice(0, 8)}`,
+            is_public: false,
+            created_at: new Date().toISOString(),
+          };
+
+          const realResolutions = (resRes.data ?? []) as Resolution[];
+          const realNotifs = (notifRes.data ?? []) as NotificationLog[];
+
+          return {
+            ...prev,
+            user: {
+              ...prev.user,
+              id: authUser.id,
+              email: authUser.email || prev.user.email,
+              full_name: metaName,
+              institution: resolvedTrack,
+            },
+            calendar: resolvedCal,
+            // CRITICAL: Never inject fake demo events for authenticated production users
+            events: realEvents,
+            resolutions:
+              realResolutions.length > 0 ? realResolutions : prev.resolutions,
+            notificationLogs: realNotifs,
+          };
+        });
+      } finally {
+        if (!cancelled) setSupabaseSyncing(false);
+      }
+    };
+
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (data.user && !cancelled) {
+          void loadAuthenticatedWorkspace(data.user);
+        }
+      })
+      .catch(() => {
+        // Offline / transient
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (session?.user) {
+          void loadAuthenticatedWorkspace(session.user);
+        } else {
+          authUserIdRef.current = null;
+          supabaseCalendarIdRef.current = null;
+          setIsAuthenticated(false);
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
   // Persist to localStorage & sync document dark class
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Quota or private browsing
+    if (!isAuthenticated) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Quota or private browsing
+      }
     }
     const root = document.documentElement;
     if (state.theme === "dark") {
@@ -181,7 +329,45 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
-  }, [state, hydrated]);
+  }, [state, hydrated, isAuthenticated]);
+
+  // Helper: ensure authenticated user has a personal `academic_calendars` row in Supabase
+  const ensureSupabaseCalendarId = useCallback(
+    async (
+      fallbackTitle: string,
+      fallbackInstitution: string
+    ): Promise<string | null> => {
+      const userId = authUserIdRef.current;
+      if (!userId) return null;
+      if (supabaseCalendarIdRef.current) return supabaseCalendarIdRef.current;
+
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return null;
+
+      const slug = `cal-${userId.slice(0, 8)}-${Date.now().toString(36)}`;
+      const { data, error } = await supabase
+        .from("academic_calendars")
+        .insert({
+          owner_id: userId,
+          title: fallbackTitle,
+          institution: fallbackInstitution,
+          share_slug: slug,
+          is_public: false,
+        })
+        .select("*")
+        .single();
+
+      if (error || !data) {
+        console.error("[workspace] Failed to create calendar in Supabase:", error);
+        return null;
+      }
+
+      supabaseCalendarIdRef.current = data.id;
+      setState((prev) => ({ ...prev, calendar: data as AcademicCalendar }));
+      return data.id as string;
+    },
+    []
+  );
 
   const stressSnapshot = useMemo(
     () => evaluateExamStress(state.events, state.referenceDate),
@@ -209,10 +395,6 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  /**
-   * Automatically rolls over the calendar, milestones, reference date, and Kanban due dates
-   * to any selected academic year with zero code edits.
-   */
   const setActiveYear = useCallback((targetYear: number) => {
     setState((prev) => {
       if (targetYear === prev.activeYear) return prev;
@@ -224,13 +406,13 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
         referenceDate: shiftDateToYear(prev.referenceDate, targetYear),
         user: {
           ...prev.user,
-          semester_label: `Academic Year ${targetYear} · Even & Odd Sem`,
+          semester_label: `Academic Year ${targetYear}`,
         },
         calendar: {
           ...prev.calendar,
           title: prev.calendar.title.includes(oldYearStr)
             ? prev.calendar.title.replaceAll(oldYearStr, newYearStr)
-            : `B.Tech CSE · ${targetYear} Master Calendar`,
+            : formatCalendarTitleForTrack(prev.user.institution, targetYear),
         },
         events: prev.events.map((evt) => ({
           ...evt,
@@ -265,18 +447,75 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const selectAcademicTrack = useCallback(
+    (trackLabel: string, customInstitution?: string) => {
+      const displayTrack = customInstitution?.trim()
+        ? `${trackLabel} · ${customInstitution.trim()}`
+        : trackLabel.trim();
+
+      setState((prev) => {
+        const nextTitle = formatCalendarTitleForTrack(
+          trackLabel,
+          prev.activeYear
+        );
+        return {
+          ...prev,
+          user: {
+            ...prev.user,
+            institution: displayTrack,
+          },
+          calendar: {
+            ...prev.calendar,
+            title: nextTitle,
+            institution: displayTrack,
+          },
+        };
+      });
+
+      // Persist selected track/branch to Supabase user metadata & calendar row when signed in
+      const supabase = getSupabaseBrowserClient();
+      if (supabase && authUserIdRef.current) {
+        void supabase.auth.updateUser({
+          data: { academic_track: displayTrack },
+        });
+        const nextTitle = formatCalendarTitleForTrack(
+          trackLabel,
+          state.activeYear
+        );
+        if (supabaseCalendarIdRef.current) {
+          void supabase
+            .from("academic_calendars")
+            .update({ title: nextTitle, institution: displayTrack })
+            .eq("id", supabaseCalendarIdRef.current);
+        } else {
+          void ensureSupabaseCalendarId(nextTitle, displayTrack);
+        }
+      }
+    },
+    [ensureSupabaseCalendarId, state.activeYear]
+  );
+
   const updateCalendarMeta = useCallback((patch: Partial<AcademicCalendar>) => {
     setState((prev) => ({
       ...prev,
       calendar: { ...prev.calendar, ...patch },
     }));
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && supabaseCalendarIdRef.current) {
+      void supabase
+        .from("academic_calendars")
+        .update(patch)
+        .eq("id", supabaseCalendarIdRef.current);
+    }
   }, []);
 
   const addEvent = useCallback(
     (evt: Omit<AcademicEvent, "id" | "calendar_id">): AcademicEvent => {
+      const tempId = generateId("evt");
       const created: AcademicEvent = {
         ...evt,
-        id: generateId("evt"),
+        id: tempId,
         calendar_id: state.calendar.id || DEMO_CALENDAR_ID,
       };
       setState((prev) => ({
@@ -285,9 +524,42 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
           a.start_date.localeCompare(b.start_date)
         ),
       }));
+
+      // Persist directly to Supabase when signed in
+      const supabase = getSupabaseBrowserClient();
+      if (supabase && authUserIdRef.current) {
+        void (async () => {
+          const calId = await ensureSupabaseCalendarId(
+            state.calendar.title,
+            state.calendar.institution
+          );
+          if (!calId) return;
+          const { data, error } = await supabase
+            .from("academic_events")
+            .insert({
+              calendar_id: calId,
+              title: evt.title,
+              event_type: evt.event_type,
+              start_date: evt.start_date,
+              end_date: evt.end_date,
+              stress_weight: evt.stress_weight,
+            })
+            .select("*")
+            .single();
+          if (!error && data) {
+            setState((prev) => ({
+              ...prev,
+              events: prev.events.map((e) =>
+                e.id === tempId ? ({ ...e, ...(data as AcademicEvent) }) : e
+              ),
+            }));
+          }
+        })();
+      }
+
       return created;
     },
-    [state.calendar.id]
+    [ensureSupabaseCalendarId, state.calendar.id, state.calendar.institution, state.calendar.title]
   );
 
   const updateEvent = useCallback(
@@ -298,6 +570,20 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
           .map((e) => (e.id === id ? { ...e, ...patch } : e))
           .sort((a, b) => a.start_date.localeCompare(b.start_date)),
       }));
+
+      const supabase = getSupabaseBrowserClient();
+      if (supabase && authUserIdRef.current && UUID_REGEX.test(id)) {
+        const dbPatch: Record<string, unknown> = {};
+        if (patch.title !== undefined) dbPatch.title = patch.title;
+        if (patch.event_type !== undefined) dbPatch.event_type = patch.event_type;
+        if (patch.start_date !== undefined) dbPatch.start_date = patch.start_date;
+        if (patch.end_date !== undefined) dbPatch.end_date = patch.end_date;
+        if (patch.stress_weight !== undefined)
+          dbPatch.stress_weight = patch.stress_weight;
+        if (Object.keys(dbPatch).length > 0) {
+          void supabase.from("academic_events").update(dbPatch).eq("id", id);
+        }
+      }
     },
     []
   );
@@ -307,6 +593,22 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       events: prev.events.filter((e) => e.id !== id),
     }));
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && authUserIdRef.current && UUID_REGEX.test(id)) {
+      void supabase.from("academic_events").delete().eq("id", id);
+    }
+  }, []);
+
+  const clearAllEvents = useCallback(() => {
+    setState((prev) => ({ ...prev, events: [] }));
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && supabaseCalendarIdRef.current) {
+      void supabase
+        .from("academic_events")
+        .delete()
+        .eq("calendar_id", supabaseCalendarIdRef.current);
+    }
   }, []);
 
   const importParsedEvents = useCallback(
@@ -320,7 +622,7 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
         start_date: row.start_date,
         end_date: row.end_date >= row.start_date ? row.end_date : row.start_date,
         stress_weight: row.stress_weight,
-        notes: "Imported via AcaFlow AI PDF Calendar Parser",
+        notes: "Imported via AI Syllabus / Date Sheet Parser",
       }));
 
       setState((prev) => ({
@@ -329,9 +631,48 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
           a.start_date.localeCompare(b.start_date)
         ),
       }));
+
+      const supabase = getSupabaseBrowserClient();
+      if (supabase && authUserIdRef.current) {
+        void (async () => {
+          const calId = await ensureSupabaseCalendarId(
+            state.calendar.title,
+            state.calendar.institution
+          );
+          if (!calId) return;
+          const dbRows = newEvents.map((e) => ({
+            calendar_id: calId,
+            title: e.title,
+            event_type: e.event_type,
+            start_date: e.start_date,
+            end_date: e.end_date,
+            stress_weight: e.stress_weight,
+          }));
+          const { data } = await supabase
+            .from("academic_events")
+            .insert(dbRows)
+            .select("*");
+          if (data) {
+            const tempIds = new Set(newEvents.map((e) => e.id));
+            setState((prev) => ({
+              ...prev,
+              events: [
+                ...prev.events.filter((e) => !tempIds.has(e.id)),
+                ...(data as AcademicEvent[]),
+              ].sort((a, b) => a.start_date.localeCompare(b.start_date)),
+            }));
+          }
+        })();
+      }
+
       return newEvents.length;
     },
-    [state.calendar.id]
+    [
+      ensureSupabaseCalendarId,
+      state.calendar.id,
+      state.calendar.institution,
+      state.calendar.title,
+    ]
   );
 
   const applyTemplatePreset = useCallback((preset: "btech" | "gate") => {
@@ -341,18 +682,17 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
         preset === "gate"
           ? buildGateEventsForYear(y)
           : buildBtechEventsForYear(y);
+      const trackLabel = preset === "gate" ? "GATE" : "B.Tech CSE";
       return {
         ...prev,
+        user: {
+          ...prev.user,
+          institution: trackLabel,
+        },
         calendar: {
           ...prev.calendar,
-          title:
-            preset === "gate"
-              ? `GATE CSE ${y} & Placement Calendar`
-              : `B.Tech CSE · ${y} Master Calendar`,
-          institution:
-            preset === "gate"
-              ? "IIT / NIT Competitive Track"
-              : "Dr. A.P.J. Abdul Kalam Technical University (AKTU)",
+          title: formatCalendarTitleForTrack(trackLabel, y),
+          institution: trackLabel,
         },
         events,
       };
@@ -552,6 +892,8 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       hydrated,
+      isAuthenticated,
+      supabaseSyncing,
       stressSnapshot,
       dailyPlans,
       seasonInfo,
@@ -560,10 +902,12 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
       setActiveYear,
       setReferenceDate,
       updateUserProfile,
+      selectAcademicTrack,
       updateCalendarMeta,
       addEvent,
       updateEvent,
       deleteEvent,
+      clearAllEvents,
       importParsedEvents,
       applyTemplatePreset,
       cloneSharedCalendar,
@@ -579,6 +923,8 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       hydrated,
+      isAuthenticated,
+      supabaseSyncing,
       stressSnapshot,
       dailyPlans,
       seasonInfo,
@@ -587,10 +933,12 @@ export function AcaFlowProvider({ children }: { children: React.ReactNode }) {
       setActiveYear,
       setReferenceDate,
       updateUserProfile,
+      selectAcademicTrack,
       updateCalendarMeta,
       addEvent,
       updateEvent,
       deleteEvent,
+      clearAllEvents,
       importParsedEvents,
       applyTemplatePreset,
       cloneSharedCalendar,

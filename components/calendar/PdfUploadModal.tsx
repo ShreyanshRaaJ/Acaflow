@@ -59,7 +59,7 @@ export function PdfUploadModal({
           body: fd,
         });
       } else {
-        const name = sampleName || `AKTU_BTech_Even_Sem_${activeYear}_Circular.pdf`;
+        const name = sampleName || `Academic_DateSheet_${activeYear}.pdf`;
         setSourceName(name);
         res = await fetch("/api/calendars/parse-pdf", {
           method: "POST",
@@ -136,8 +136,8 @@ export function PdfUploadModal({
     <EditorialModal
       open={open}
       onClose={onClose}
-      title="AI College Calendar PDF / Image Parser"
-      subtitle="Upload your university notice circular. Gemini extracts dates & exam stress weights into editable preview rows."
+      title="Upload Syllabus / Date Sheet PDF"
+      subtitle="Upload any college circular, exam date sheet, or competitive exam schedule. Gemini extracts dates & exam stress weights into editable preview rows."
       maxWidth="max-w-3xl"
     >
       <div className="space-y-5">
@@ -157,10 +157,10 @@ export function PdfUploadModal({
         >
           <FileUp className="h-7 w-7 text-[#E85D2A]" />
           <p className="mt-3 text-sm font-medium text-foreground">
-            Drag &amp; drop college calendar PDF, PNG, or JPG
+            Drag &amp; drop syllabus, date sheet PDF, PNG, or JPG
           </p>
           <p className="mt-1 text-xs text-muted">
-            Supports AKTU, VTU, Anna Univ, DU, IIT/NIT circulars · IST {activeYear}
+            Works for B.Tech, BCA/MCA, University Semesters, JEE, NEET, GATE, UPSC &amp; more · IST {activeYear}
           </p>
 
           <input
@@ -200,12 +200,12 @@ export function PdfUploadModal({
               onClick={() =>
                 void parseFile(
                   undefined,
-                  `AKTU_BTech_Even_Sem_${activeYear}_Circular.pdf`
+                  `Academic_DateSheet_${activeYear}.pdf`
                 )
               }
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Try Sample AKTU {activeYear} Circular
+              Try Sample {activeYear} Date Sheet
             </EditorialButton>
           </div>
         </div>

@@ -8,11 +8,12 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import { getAppUrl } from "@/lib/app-url";
+import { ACADEMIC_TRACK_OPTIONS, TRACK_GROUPS } from "@/lib/tracks";
 import { EditorialButton, EditorialModal } from "@/components/ui/Primitives";
 import { AcaflowLogo } from "@/components/brand/AcaflowLogo";
 
 export function AccountAuthMenu() {
-  const { state, updateUserProfile } = useAcaFlow();
+  const { state, updateUserProfile, selectAcademicTrack } = useAcaFlow();
   const [open, setOpen] = useState(false);
   const [supabaseUserEmail, setSupabaseUserEmail] = useState<string | null>(
     null
@@ -20,7 +21,6 @@ export function AccountAuthMenu() {
   const [oauthLoading, setOauthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<string>("");
 
-  // Local profile edit state inside modal
   const [nameInput, setNameInput] = useState(state.user.full_name);
   const [emailInput, setEmailInput] = useState(state.user.email);
   const [instInput, setInstInput] = useState(state.user.institution);
@@ -37,46 +37,45 @@ export function AccountAuthMenu() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
+    const applyUser = (
+      user: {
+        id: string;
+        email?: string;
+        user_metadata?: Record<string, unknown>;
+      } | null
+    ) => {
+      if (!user) {
+        setSupabaseUserEmail(null);
+        return;
+      }
+      setSupabaseUserEmail(user.email ?? null);
+      const fullName =
+        (user.user_metadata?.full_name as string | undefined) ||
+        (user.user_metadata?.name as string | undefined);
+      updateUserProfile({
+        id: user.id,
+        ...(user.email ? { email: user.email } : {}),
+        ...(fullName ? { full_name: fullName } : {}),
+      });
+    };
+
     supabase.auth
       .getUser()
-      .then(({ data }) => {
-        const user = data.user;
-        if (!user) return;
-        setSupabaseUserEmail(user.email ?? null);
-        const fullName =
-          (user.user_metadata?.full_name as string | undefined) ||
-          (user.user_metadata?.name as string | undefined);
-        updateUserProfile({
-          id: user.id,
-          email: user.email || state.user.email,
-          full_name: fullName || state.user.full_name,
-        });
-      })
+      .then(({ data }) => applyUser(data.user ?? null))
       .catch(() => {
-        // Ignore offline/unconfigured check
+        // Ignore transient network check
       });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
-        const user = session?.user;
-        setSupabaseUserEmail(user?.email ?? null);
-        if (user) {
-          const fullName =
-            (user.user_metadata?.full_name as string | undefined) ||
-            (user.user_metadata?.name as string | undefined);
-          updateUserProfile({
-            id: user.id,
-            email: user.email || state.user.email,
-            full_name: fullName || state.user.full_name,
-          });
-        }
+        applyUser(session?.user ?? null);
       }
     );
 
     return () => {
       listener.subscription.unsubscribe();
     };
-  }, [state.user.email, state.user.full_name, updateUserProfile]);
+  }, [updateUserProfile]);
 
   const handleGoogleSignIn = async () => {
     const supabase = getSupabaseBrowserClient();
@@ -102,7 +101,13 @@ export function AccountAuthMenu() {
         },
       });
       if (error) {
-        setAuthNotice(error.message);
+        if (/provider is not enabled/i.test(error.message)) {
+          setAuthNotice(
+            "Google provider is not enabled in Supabase Dashboard yet (Authentication → Providers → Google)."
+          );
+        } else {
+          setAuthNotice(error.message);
+        }
       }
     } finally {
       setOauthLoading(false);
@@ -115,17 +120,34 @@ export function AccountAuthMenu() {
       await supabase.auth.signOut().catch(() => {});
     }
     setSupabaseUserEmail(null);
-    setAuthNotice("Signed out. Switched back to Local Demo Mode.");
+    setAuthNotice(
+      supabaseEnabled
+        ? "Signed out of your Google account."
+        : "Signed out. Running in Local Demo Mode."
+    );
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextName = nameInput.trim() || "Student";
+    const nextEmail = emailInput.trim() || state.user.email;
+    const nextInst = instInput.trim() || state.user.institution;
+
     updateUserProfile({
-      full_name: nameInput.trim() || "Student",
-      email: emailInput.trim() || state.user.email,
-      institution: instInput.trim() || state.user.institution,
+      full_name: nextName,
+      email: nextEmail,
     });
-    setAuthNotice("Student profile updated in workspace.");
+    selectAcademicTrack(nextInst);
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && supabaseUserEmail) {
+      await supabase
+        .from("users")
+        .update({ full_name: nextName })
+        .eq("id", state.user.id);
+    }
+
+    setAuthNotice("Student profile updated.");
     setTimeout(() => {
       setAuthNotice("");
       setOpen(false);
@@ -139,6 +161,12 @@ export function AccountAuthMenu() {
     .slice(0, 2)
     .toUpperCase();
 
+  const statusBadgeLabel = supabaseUserEmail
+    ? "Connected"
+    : supabaseEnabled
+      ? "Not Signed In"
+      : "Demo Mode";
+
   return (
     <>
       <button
@@ -150,7 +178,7 @@ export function AccountAuthMenu() {
             ? `Signed in as ${supabaseUserEmail}`
             : "Account / Google OAuth Sign-In"
         }
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-surface px-2 font-mono text-[11px] text-foreground transition-colors hover:border-[#E85D2A]/60"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2 font-mono text-[11px] text-foreground transition-colors hover:border-[#E85D2A]/60"
       >
         <span className="flex h-5 w-5 items-center justify-center rounded-sm bg-[#E85D2A]/15 font-mono text-[10px] font-semibold text-[#E85D2A]">
           {initials}
@@ -164,7 +192,11 @@ export function AccountAuthMenu() {
         open={open}
         onClose={() => setOpen(false)}
         title="Student Account & Cloud Sync"
-        subtitle="Sign in with Google via Supabase OAuth for multi-device sync, or customize your instant local workspace profile."
+        subtitle={
+          supabaseEnabled
+            ? "Sign in with Google via Supabase OAuth for PostgreSQL cloud sync and 2-way Telegram reminders."
+            : "Running in Local Demo Mode. Add Supabase keys to enable Google OAuth cloud sync."
+        }
         maxWidth="max-w-md"
       >
         <div className="space-y-5">
@@ -190,11 +222,7 @@ export function AccountAuthMenu() {
                     : "rounded-sm border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] text-muted"
                 }
               >
-                {supabaseUserEmail
-                  ? "Connected"
-                  : supabaseEnabled
-                    ? "Ready"
-                    : "Demo Mode"}
+                {statusBadgeLabel}
               </span>
             </div>
 
@@ -217,9 +245,8 @@ export function AccountAuthMenu() {
             ) : (
               <div className="mt-3 space-y-2.5">
                 <p className="text-xs leading-relaxed text-muted">
-                  Connect your college or personal Google account to sync
-                  calendars, streaks, and Telegram check-ins to PostgreSQL with
-                  Row Level Security.
+                  Connect your Google account to sync calendars, streaks, and
+                  2-way Telegram check-ins with PostgreSQL Row Level Security.
                 </p>
                 <EditorialButton
                   type="button"
@@ -232,7 +259,7 @@ export function AccountAuthMenu() {
                   <LogIn className="h-3.5 w-3.5" />
                   {oauthLoading
                     ? "Redirecting to Google..."
-                    : "Continue with Google (Supabase OAuth)"}
+                    : "Continue with Google"}
                 </EditorialButton>
               </div>
             )}
@@ -244,7 +271,7 @@ export function AccountAuthMenu() {
             </div>
           )}
 
-          {/* Local Workspace Profile Form */}
+          {/* Active Student Profile Form */}
           <form onSubmit={handleSaveProfile} className="space-y-3.5">
             <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-muted">
               <User className="h-3.5 w-3.5" />
@@ -273,12 +300,38 @@ export function AccountAuthMenu() {
             </div>
             <div>
               <label className="block font-mono text-[10px] uppercase tracking-wider text-muted">
-                University / Track
+                Academic Branch / Competitive Exam
               </label>
+              <select
+                value={
+                  ACADEMIC_TRACK_OPTIONS.some((t) => t.label === instInput)
+                    ? instInput
+                    : ""
+                }
+                onChange={(e) => {
+                  if (e.target.value) setInstInput(e.target.value);
+                }}
+                aria-label="Choose academic branch or competitive exam"
+                className="mt-1 w-full rounded-md border border-hairline bg-background px-3 py-2 text-sm text-foreground focus:border-[#E85D2A] focus:outline-none"
+              >
+                <option value="">Select preset or type custom below...</option>
+                {TRACK_GROUPS.map((group) => (
+                  <optgroup key={group} label={group}>
+                    {ACADEMIC_TRACK_OPTIONS.filter((t) => t.group === group).map(
+                      (t) => (
+                        <option key={t.id} value={t.label}>
+                          {t.label}
+                        </option>
+                      )
+                    )}
+                  </optgroup>
+                ))}
+              </select>
               <input
                 value={instInput}
                 onChange={(e) => setInstInput(e.target.value)}
-                className="mt-1 w-full rounded-md border border-hairline bg-background px-3 py-2 text-sm text-foreground focus:border-[#E85D2A] focus:outline-none"
+                placeholder="e.g., B.Tech ECE, NEET UG, UPSC CSE, BCA"
+                className="mt-2 w-full rounded-md border border-hairline bg-background px-3 py-2 text-sm text-foreground focus:border-[#E85D2A] focus:outline-none"
               />
             </div>
             <div className="flex justify-end gap-2 border-t border-hairline pt-3">

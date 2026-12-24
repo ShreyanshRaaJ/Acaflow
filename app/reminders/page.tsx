@@ -718,7 +718,9 @@ export default function RemindersStudioPage() {
                   </div>
                 </div>
                 <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-zinc-300">
-                  {stressSnapshot.mode}
+                  {stressSnapshot.mode === "maintenance"
+                    ? "exam focus"
+                    : "normal"}
                 </span>
               </div>
 

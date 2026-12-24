@@ -161,7 +161,7 @@ export default function PublicShareCalendarPage({
                 <Users className="h-3.5 w-3.5 text-[#2F6F5E] dark:text-[#5AB89F]" />
                 {cloneCount} students cloned
               </span>
-              <span>{highStressCount} exam windows (Auto Maintenance)</span>
+              <span>{highStressCount} exam windows (Auto Exam Focus)</span>
             </div>
           </div>
 

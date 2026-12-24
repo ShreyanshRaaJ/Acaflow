@@ -66,7 +66,7 @@ export function generateIcsCalendar(
       `Category: ${category}`,
       `Stress Weight: ${evt.stress_weight}/5`,
       evt.stress_weight >= 4
-        ? "AcaFlow Maintenance Mode triggers automatically 5 days prior."
+        ? "AcaFlow Exam Focus Mode triggers automatically 5 days prior."
         : "Standard semester pacing.",
       evt.notes ? `Notes: ${evt.notes}` : "",
     ]

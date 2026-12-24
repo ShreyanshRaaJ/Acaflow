@@ -115,7 +115,7 @@ export default function DashboardPage() {
                 )}
               />
               {stressSnapshot.mode === "maintenance"
-                ? `Exam Shield · S${stressSnapshot.maxStress}`
+                ? `Exam Focus · S${stressSnapshot.maxStress}`
                 : `Normal · S${stressSnapshot.maxStress}`}
             </button>
           </div>
@@ -229,7 +229,7 @@ export default function DashboardPage() {
               Today&apos;s Habits
             </span>
             <span className="font-mono text-[11px] text-muted">
-              {stressSnapshot.mode === "maintenance" ? "Maint. Floor" : "Normal"}
+              {stressSnapshot.mode === "maintenance" ? "Exam Focus" : "Normal"}
             </span>
           </div>
 
@@ -308,20 +308,32 @@ export default function DashboardPage() {
           </div>
 
           <div className="divide-y divide-hairline border-y border-hairline">
-            {upcomingEvents.map((evt) => (
-              <div
-                key={evt.id}
-                className="flex items-center justify-between gap-3 py-3.5 text-xs"
-              >
-                <span className="shrink-0 font-mono text-[11px] text-muted">
-                  {formatShortDate(evt.start_date)}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-foreground">
-                  {evt.title}
-                </span>
-                <StressBadge weight={evt.stress_weight} compact />
+            {upcomingEvents.length === 0 ? (
+              <div className="py-6 text-xs text-muted">
+                No upcoming exams yet.{" "}
+                <Link
+                  href="/calendar"
+                  className="text-[#E85D2A] underline underline-offset-4"
+                >
+                  Upload PDF or add an event
+                </Link>
               </div>
-            ))}
+            ) : (
+              upcomingEvents.map((evt) => (
+                <div
+                  key={evt.id}
+                  className="flex items-center justify-between gap-3 py-3.5 text-xs"
+                >
+                  <span className="shrink-0 font-mono text-[11px] text-muted">
+                    {formatShortDate(evt.start_date)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-foreground">
+                    {evt.title}
+                  </span>
+                  <StressBadge weight={evt.stress_weight} compact />
+                </div>
+              ))
+            )}
           </div>
         </section>
       </div>
@@ -539,8 +551,8 @@ export default function DashboardPage() {
                           )}
                           <h3 className="font-serif text-2xl">
                             {stressSnapshot.mode === "maintenance"
-                              ? "Exam Shield Active"
-                              : "Normal Semester"}
+                              ? "Exam Focus Mode"
+                              : "Normal Pace"}
                           </h3>
                         </div>
                         <button

@@ -289,14 +289,14 @@ export default function WorkflowPage() {
               )}
             >
               {stressSnapshot.mode === "maintenance"
-                ? "Maintenance Floor Active"
+                ? "Exam Focus Mode Active"
                 : "Normal Targets Active"}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
             <ShieldCheck className="h-3.5 w-3.5 text-[#2F6F5E] dark:text-[#5AB89F]" />
-            <span>Dual targets: normal_target_mins / maintenance_target_mins</span>
+            <span>Dual targets: Normal Pace / Exam Focus Target</span>
           </div>
         </div>
 
@@ -356,7 +356,7 @@ export default function WorkflowPage() {
                       )}
                     >
                       <div className="truncate font-mono text-[9px] uppercase text-muted">
-                        Maint. Floor
+                        Exam Focus
                       </div>
                       <div className="mt-0.5 font-mono text-sm font-semibold text-[#E85D2A]">
                         {res.maintenance_target_mins} min
@@ -430,7 +430,7 @@ export default function WorkflowPage() {
               </span>
               <span className="flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-[2px] bg-[#E85D2A]" />
-                Maintenance Shield
+                Exam Focus Mode
               </span>
             </div>
           </div>
@@ -628,7 +628,7 @@ export default function WorkflowPage() {
             ? `Create New ${year} Resolution`
             : "Create Dual-Target Resolution"
         }
-        subtitle="Set both your full semester daily target and your lighter exam-week maintenance floor. Automatically carries across annual cycles."
+        subtitle="Set both your full daily target and your lighter Exam Focus target. Automatically carries across annual cycles."
         maxWidth="max-w-lg"
       >
         <form onSubmit={handleAddResolution} className="space-y-4">
@@ -671,7 +671,7 @@ export default function WorkflowPage() {
             </div>
             <div>
               <label className="block font-mono text-[11px] uppercase tracking-wider text-muted">
-                Maintenance Floor (mins)
+                Exam Focus Target (mins)
               </label>
               <input
                 type="number"

@@ -10,7 +10,8 @@ export interface DispatchMessageResult {
 
 export interface TelegramInlineButton {
   text: string;
-  callback_data: string;
+  callback_data?: string;
+  url?: string;
 }
 
 export function buildCheckinInlineKeyboard(
@@ -25,13 +26,20 @@ export function buildCheckinInlineKeyboard(
   ];
 }
 
-export async function sendTelegramReminder(params: {
-  chatId: string;
+/**
+ * Low-level Telegram sendMessage helper with explicit error body logging.
+ * Never swallows Telegram API errors silently.
+ */
+export async function sendTelegramTextMessage(params: {
+  chatId: string | number;
   text: string;
-  logId: string;
+  inlineKeyboard?: TelegramInlineButton[][];
 }): Promise<DispatchMessageResult> {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!botToken) {
+    console.warn(
+      "[telegram] TELEGRAM_BOT_TOKEN is not set; simulating sendMessage."
+    );
     return {
       ok: true,
       channel: "telegram",
@@ -40,35 +48,47 @@ export async function sendTelegramReminder(params: {
     };
   }
 
+  const bodyPayload: Record<string, unknown> = {
+    chat_id: params.chatId,
+    text: params.text,
+  };
+  if (params.inlineKeyboard && params.inlineKeyboard.length > 0) {
+    bodyPayload.reply_markup = { inline_keyboard: params.inlineKeyboard };
+  }
+
   try {
     const res = await fetch(
       `https://api.telegram.org/bot${botToken}/sendMessage`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: params.chatId,
-          text: params.text,
-          reply_markup: {
-            inline_keyboard: buildCheckinInlineKeyboard(params.logId),
-          },
-        }),
+        body: JSON.stringify(bodyPayload),
       }
     );
 
-    const data = (await res.json()) as {
+    const rawText = await res.text();
+    let parsed: {
       ok?: boolean;
       result?: { message_id?: number };
       description?: string;
-    };
+    } = {};
+    try {
+      parsed = JSON.parse(rawText) as typeof parsed;
+    } catch {
+      // Non-JSON error body
+    }
 
-    if (!res.ok || !data.ok) {
+    if (!res.ok || !parsed.ok) {
+      console.error(
+        `[telegram] sendMessage failed (HTTP ${res.status}):`,
+        rawText
+      );
       return {
         ok: false,
         channel: "telegram",
         status: "failed",
         externalMessageId: "",
-        error: data.description ?? `Telegram HTTP ${res.status}`,
+        error: parsed.description || rawText || `Telegram HTTP ${res.status}`,
       };
     }
 
@@ -76,25 +96,40 @@ export async function sendTelegramReminder(params: {
       ok: true,
       channel: "telegram",
       status: "sent",
-      externalMessageId: String(data.result?.message_id ?? Date.now()),
+      externalMessageId: String(parsed.result?.message_id ?? Date.now()),
     };
   } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Telegram sendMessage network error";
+    console.error("[telegram] sendMessage exception:", err);
     return {
       ok: false,
       channel: "telegram",
       status: "failed",
       externalMessageId: "",
-      error: err instanceof Error ? err.message : "Telegram dispatch error",
+      error: message,
     };
   }
+}
+
+export async function sendTelegramReminder(params: {
+  chatId: string;
+  text: string;
+  logId: string;
+}): Promise<DispatchMessageResult> {
+  return sendTelegramTextMessage({
+    chatId: params.chatId,
+    text: params.text,
+    inlineKeyboard: buildCheckinInlineKeyboard(params.logId),
+  });
 }
 
 export async function editTelegramMessageText(params: {
   chatId: string | number;
   messageId: number;
   text: string;
-}): Promise<{ ok: boolean; simulated?: boolean }> {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+}): Promise<{ ok: boolean; simulated?: boolean; error?: string }> {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!botToken) {
     return { ok: true, simulated: true };
   }
@@ -112,9 +147,21 @@ export async function editTelegramMessageText(params: {
         }),
       }
     );
-    return { ok: res.ok };
-  } catch {
-    return { ok: false };
+    const rawText = await res.text();
+    if (!res.ok) {
+      console.error(
+        `[telegram] editMessageText failed (HTTP ${res.status}):`,
+        rawText
+      );
+      return { ok: false, error: rawText };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error("[telegram] editMessageText exception:", err);
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "editMessageText failed",
+    };
   }
 }
 
@@ -122,10 +169,10 @@ export async function answerTelegramCallbackQuery(params: {
   callbackQueryId: string;
   text: string;
 }): Promise<void> {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!botToken) return;
   try {
-    await fetch(
+    const res = await fetch(
       `https://api.telegram.org/bot${botToken}/answerCallbackQuery`,
       {
         method: "POST",
@@ -136,8 +183,14 @@ export async function answerTelegramCallbackQuery(params: {
         }),
       }
     );
-  } catch {
-    // Non-fatal
+    if (!res.ok) {
+      console.error(
+        `[telegram] answerCallbackQuery failed (HTTP ${res.status}):`,
+        await res.text()
+      );
+    }
+  } catch (err) {
+    console.error("[telegram] answerCallbackQuery exception:", err);
   }
 }
 
@@ -148,8 +201,8 @@ export async function sendWhatsAppReminder(params: {
   toPhone: string;
   text: string;
 }): Promise<DispatchMessageResult> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const token = process.env.WHATSAPP_TOKEN?.trim();
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
 
   if (!token || !phoneNumberId) {
     return {
@@ -179,12 +232,19 @@ export async function sendWhatsAppReminder(params: {
       }
     );
 
-    const data = (await res.json()) as {
+    const rawText = await res.text();
+    let data: {
       messages?: Array<{ id?: string }>;
       error?: { message?: string };
-    };
+    } = {};
+    try {
+      data = JSON.parse(rawText) as typeof data;
+    } catch {
+      // ignore
+    }
 
     if (!res.ok) {
+      console.error(`[whatsapp] send failed (HTTP ${res.status}):`, rawText);
       return {
         ok: false,
         channel: "whatsapp",
@@ -201,6 +261,7 @@ export async function sendWhatsAppReminder(params: {
       externalMessageId: data.messages?.[0]?.id ?? `wa_${Date.now()}`,
     };
   } catch (err) {
+    console.error("[whatsapp] exception:", err);
     return {
       ok: false,
       channel: "whatsapp",
@@ -219,8 +280,10 @@ export async function sendResendEmailDigest(params: {
   subject: string;
   text: string;
 }): Promise<DispatchMessageResult> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.RESEND_FROM_EMAIL || "reminders@acaflow.in";
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    "reminders@acaflow.clusterdigital.in";
 
   if (!apiKey) {
     return {
@@ -246,8 +309,15 @@ export async function sendResendEmailDigest(params: {
       }),
     });
 
-    const data = (await res.json()) as { id?: string; message?: string };
+    const rawText = await res.text();
+    let data: { id?: string; message?: string } = {};
+    try {
+      data = JSON.parse(rawText) as typeof data;
+    } catch {
+      // ignore
+    }
     if (!res.ok) {
+      console.error(`[resend] send failed (HTTP ${res.status}):`, rawText);
       return {
         ok: false,
         channel: "email",
@@ -264,6 +334,7 @@ export async function sendResendEmailDigest(params: {
       externalMessageId: data.id ?? `email_${Date.now()}`,
     };
   } catch (err) {
+    console.error("[resend] exception:", err);
     return {
       ok: false,
       channel: "email",

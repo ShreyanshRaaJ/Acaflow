@@ -18,6 +18,10 @@ import {
   getResolutionSeasonForDate,
   shiftDateToYear,
 } from "@/lib/academic-year";
+import {
+  generateStatelessTelegramToken,
+  verifyStatelessTelegramToken,
+} from "@/lib/telegram-token";
 import type { AcademicEvent, NotificationLog } from "@/types/acaflow";
 
 const EVENTS_SAMPLE = buildBtechEventsForYear(2028);
@@ -88,7 +92,7 @@ describe("Exam-Aware Engine (lib/exam-engine.ts)", () => {
     const snapshot = evaluateExamStress(EVENTS_SAMPLE, "2028-03-25");
     expect(snapshot.mode).toBe("maintenance");
     expect(snapshot.maxStress).toBe(4);
-    expect(snapshot.reason).toContain("Maintenance Mode");
+    expect(snapshot.reason).toContain("Exam Focus Mode");
 
     const plans = buildDailyResolutionPlans(RESOLUTIONS_SAMPLE, snapshot);
     expect(plans[0]?.targetMins).toBe(15);
@@ -136,7 +140,7 @@ describe("Exam-Aware Engine (lib/exam-engine.ts)", () => {
       slotType: "morning",
     });
     expect(strictText).toContain("Aarav");
-    expect(strictText).toContain("Maintenance Mode");
+    expect(strictText).toContain("Exam Focus Mode");
 
     const customText = renderReminderMessage({
       userName: "Aarav Sharma",
@@ -150,7 +154,7 @@ describe("Exam-Aware Engine (lib/exam-engine.ts)", () => {
     expect(customText).toContain("Hi Aarav!");
     expect(customText).toContain("15 min");
     expect(customText).toContain("4d");
-    expect(customText).toContain("Maintenance Mode");
+    expect(customText).toContain("Exam Focus Mode");
   });
 });
 
@@ -254,5 +258,27 @@ describe("RFC 5545 .ics Calendar Formatting", () => {
     expect(lines[0]!.length).toBeLessThanOrEqual(75);
     expect(lines[1]!.startsWith(" ")).toBe(true);
     expect(lines[1]!.length).toBeLessThanOrEqual(75);
+  });
+});
+
+describe("Stateless HMAC Telegram Deep-Link Tokens (lib/telegram-token.ts)", () => {
+  it("encodes & verifies Supabase UUIDs within Telegram 64-char safe alphabet", () => {
+    const uuid = "550e8400-e29b-41d4-a716-446655440000";
+    const { token } = generateStatelessTelegramToken(uuid, 600);
+    expect(token.length).toBeLessThanOrEqual(64);
+    expect(/^[A-Za-z0-9_-]+$/.test(token)).toBe(true);
+
+    const verified = verifyStatelessTelegramToken(token);
+    expect(verified.ok).toBe(true);
+    expect(verified.userId).toBe(uuid);
+  });
+
+  it("rejects tampered and expired tokens cleanly", () => {
+    const { token } = generateStatelessTelegramToken("usr_demo", 600);
+    const tampered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+    expect(verifyStatelessTelegramToken(tampered).ok).toBe(false);
+
+    const expired = generateStatelessTelegramToken("usr_demo", -10);
+    expect(verifyStatelessTelegramToken(expired.token).ok).toBe(false);
   });
 });

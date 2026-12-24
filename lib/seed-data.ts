@@ -18,10 +18,10 @@ export function buildDefaultUserProfile(
 ): UserProfile {
   return {
     id: DEMO_USER_ID,
-    email: "aarav.sharma@aktu-student.ac.in",
-    full_name: "Aarav Sharma",
-    institution: "AKTU · B.Tech CSE (Sem IV / V)",
-    semester_label: `Academic Year ${year} · Even & Odd Sem`,
+    email: "student@acaflow.in",
+    full_name: "Student",
+    institution: "Select your branch or exam",
+    semester_label: `Academic Year ${year}`,
     timezone: "Asia/Kolkata",
     telegram_chat_id: null,
     telegram_username: null,
@@ -43,8 +43,8 @@ export function buildDefaultCalendar(
   return {
     id: DEMO_CALENDAR_ID,
     owner_id: DEMO_USER_ID,
-    title: `B.Tech CSE · ${year} Master Calendar`,
-    institution: "Dr. A.P.J. Abdul Kalam Technical University (AKTU)",
+    title: `${year} Academic Calendar`,
+    institution: "Select your branch or exam",
     share_slug: DEMO_PUBLIC_SLUG,
     is_public: true,
     created_at: `${year - 1}-12-20T06:00:00.000Z`,
@@ -449,7 +449,7 @@ export function buildSeedNotificationLogs(year: number): NotificationLog[] {
       external_message_id: "tg_msg_90412",
       status: "sent",
       preview_text:
-        "Subah bakhair Aarav! Exam heat detected (5d away) — switched to Maintenance Mode (15m DSA).",
+        "Subah bakhair! Exam heat detected (5d away) — switched to Exam Focus Mode (15m light target).",
       sent_at: `${y}-03-24T02:00:05.000Z`,
     },
     {
@@ -497,6 +497,8 @@ export function resolvePublicCalendarBySlug(
     return {
       calendar: {
         ...buildDefaultCalendar(year),
+        title: `B.Tech Semester · ${year} Calendar`,
+        institution: "Engineering Semester Template",
         share_slug: slug,
       },
       events: buildBtechEventsForYear(year),

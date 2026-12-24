@@ -80,9 +80,9 @@ export function evaluateExamStress(
           : daysAway === 1
             ? "starts tomorrow"
             : `starts in ${daysAway} days`;
-      reason = `${primary.title} (${getEventTypeLabel(primary.event_type)}, stress ${primary.stress_weight}/5) ${timing}. Maintenance Mode engaged to protect your streak.`;
+      reason = `${primary.title} (${getEventTypeLabel(primary.event_type)}, stress ${primary.stress_weight}/5) ${timing}. Exam Focus Mode active to protect your streak.`;
     } else {
-      reason = `Clustered academic load (${totalStress} cumulative stress across ${activeEvents.length} events in the next 5 days). Maintenance Mode engaged to protect your streak.`;
+      reason = `Clustered academic load (${totalStress} cumulative stress across ${activeEvents.length} events in the next 5 days). Exam Focus Mode active to protect your streak.`;
     }
   } else if (activeEvents.length > 0 && totalStress > 0) {
     reason = `Manageable week (${totalStress} cumulative stress over next 5 days). Full normal resolution targets active.`;
@@ -183,7 +183,7 @@ export function renderReminderMessage(input: FormatReminderInput): string {
     : "Daily Study Habit (15 min)";
   const modeLabel =
     snapshot.mode === "maintenance"
-      ? "Maintenance Mode (Streak Protected)"
+      ? "Exam Focus Mode (Streak Protected)"
       : "Normal Semester Mode";
   const examDaysText =
     snapshot.daysUntilNextMajor !== null
@@ -233,7 +233,7 @@ export function renderReminderMessage(input: FormatReminderInput): string {
     return [
       header,
       snapshot.mode === "maintenance"
-        ? `Exam heat detected (${examDaysText} away) — switched you to Maintenance Mode so your streak stays safe.`
+        ? `Exam heat detected (${examDaysText} away) — switched you to Exam Focus Mode so your streak stays safe.`
         : `Chill week on the calendar! Here's today's lineup:`,
       "",
       lines || `• ${resolutionSummary}`,
@@ -244,7 +244,7 @@ export function renderReminderMessage(input: FormatReminderInput): string {
 
   // minimalist
   return [
-    `AcaFlow · ${snapshot.mode === "maintenance" ? "MAINT" : "NORMAL"} · Exam: ${examDaysText}`,
+    `AcaFlow · ${snapshot.mode === "maintenance" ? "EXAM FOCUS" : "NORMAL"} · Exam: ${examDaysText}`,
     lines || `• ${resolutionSummary}`,
   ].join("\n");
 }

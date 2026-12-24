@@ -190,8 +190,8 @@ export function StreakDotGraph({
             />
             <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
               {day.mode === "maintenance"
-                ? "Maintenance Mode · Protected"
-                : "Normal Semester Mode"}
+                ? "Exam Focus Mode · Protected"
+                : "Normal Pace"}
             </span>
           </div>
           <h4 className="mt-1 font-serif text-2xl text-foreground">
@@ -340,7 +340,7 @@ export function StreakDotGraph({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#E85D2A]" />
-            Exam Shield
+            Exam Focus
           </span>
         </div>
       </div>
